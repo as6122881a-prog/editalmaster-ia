@@ -409,7 +409,7 @@ async function executarApostila(){
     nivel:cargo.nivel||an.nivel||"",area:an.area||"",tipo:an.tipo||"",
     disciplina:disc,cobrarCredito:true,chaveCredito:job.id,geracaoId:job.id});
    if(!job.capitulos.some(c=>c.indice===idx))
-    job.capitulos.push({indice:idx,disciplina:disc.nome,grupo:disc.grupo,capitulo:d.capitulo,
+    job.capitulos.push({indice:idx,disciplina:disc.nome,grupo:disc.grupo,capitulo:normalizarCapituloCliente(d.capitulo),
      ia:d.ia||"",iaOriginal:d.iaOriginal||"",cache:!!d.cache,modelo:d.modelo||""});
    job.capitulos.sort((a,b)=>a.indice-b.indice);
    job.proximo=idx+1;job.atualizadoEm=Date.now();
@@ -447,6 +447,61 @@ if(botao){botao.disabled=false;botao.textContent="Excluir";}}}
 async function abrirSalva(id){const d=await api({acao:"abrir-apostila",token,id});
 apostilaAtual=d.apostila.conteudo;mostrar();}
 function esc(s){return String(s||"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));}
+
+// Correção: alternativas podem vir como array, objeto {A:"...",B:"..."},
+// string JSON, texto com letras/linhas ou ausentes. Normaliza antes de usar,
+// para nunca quebrar com "q.alternativas.map is not a function".
+function textoAlternativa(a){if(a==null)return "";
+if(typeof a==="object")a=a.texto??a.alternativa??a.opcao??a.conteudo??a.label??a.valor??"";
+return String(a??"").trim().replace(/^[A-Ea-e]\s*[).:\-]\s+/,"").trim();}
+function normalizarAlternativas(valor){try{
+if(valor==null)return [];
+if(Array.isArray(valor))return valor.flatMap(item=>{
+if(typeof item==="string"&&(item.match(/(?:^|\n|\s)[A-Ea-e]\s*[).:\-]\s/g)||[]).length>=2)
+return normalizarAlternativas(item);return[textoAlternativa(item)];}).filter(Boolean);
+if(typeof valor==="string"){const txt=valor.trim();if(!txt)return [];
+if(/^[[{]/.test(txt)){try{return normalizarAlternativas(JSON.parse(txt));}catch(e){}}
+const porLetra=txt.split(/(?:^|\n|\s)(?=[A-Ea-e]\s*[).:\-]\s)/).map(textoAlternativa).filter(Boolean);
+if(porLetra.length>=2)return porLetra;
+const linhas=txt.split(/\n|;|\|/).map(textoAlternativa).filter(Boolean);
+return linhas.length?linhas:[textoAlternativa(txt)].filter(Boolean);}
+if(typeof valor==="object"){
+const aninhado=valor.alternativas??valor.opcoes??valor.itens;
+if(aninhado!=null&&aninhado!==valor)return normalizarAlternativas(aninhado);
+const porLetra=["A","B","C","D","E"].map(l=>valor[l]??valor[l.toLowerCase()])
+.filter(v=>v!=null).map(textoAlternativa).filter(Boolean);
+if(porLetra.length)return porLetra;
+return Object.keys(valor).sort((x,y)=>{const nx=parseInt(x),ny=parseInt(y);
+return(!isNaN(nx)&&!isNaN(ny))?nx-ny:x.localeCompare(y);})
+.map(k=>textoAlternativa(valor[k])).filter(Boolean);}
+return [];}catch(e){return [];}}
+function normalizarCorreta(valor,nAlt){if(typeof valor==="string"){const t=valor.trim();
+if(/^certo$/i.test(t))return 0;if(/^errado$/i.test(t))return 1;
+if(/^[A-Ea-e]$/.test(t)){const i="ABCDE".indexOf(t.toUpperCase());return i<nAlt?i:-1;}}
+const n=parseInt(valor);return(n>=0&&n<nAlt)?n:-1;}
+function normalizarQuestaoCliente(q){const f=Array.isArray(q)
+?{enunciado:q[0],alternativas:q[1],correta:q[2],comentario:q[3]}:(q||{});
+const alternativas=normalizarAlternativas(f.alternativas??f.opcoes??f.alternativa);
+return{...f,enunciado:String(f.enunciado||f.pergunta||""),alternativas,
+correta:normalizarCorreta(f.correta??f.gabarito??f.resposta,Math.max(alternativas.length,2)),
+comentario:String(f.comentario||f.explicacao||"")};}
+function parTextoCliente(v){if(Array.isArray(v))return[String(v[0]??""),String(v[1]??"")];
+if(v&&typeof v==="object")return[String(v.titulo??v.conceito??v.nome??v[0]??""),
+String(v.nota??v.regra??v.texto??v.descricao??v[1]??"")];return[String(v??""),""];}
+function normalizarCapituloCliente(cap){const c=(cap&&typeof cap==="object")?{...cap}:{};
+c.teoria=(Array.isArray(c.teoria)?c.teoria:[c.teoria]).map(t=>String(t??"").trim()).filter(Boolean);
+c.topicos=(Array.isArray(c.topicos)?c.topicos:[]).map(parTextoCliente);
+c.resumoEsquematizado=(Array.isArray(c.resumoEsquematizado)?c.resumoEsquematizado:[]).map(parTextoCliente);
+c.mapaMental=(Array.isArray(c.mapaMental)?c.mapaMental:[]).map(r=>{
+const par=Array.isArray(r)?[r[0],r[1]]:[r?.ramo??r?.titulo??r?.nome??"",r?.subitens??r?.itens??r?.sub??[]];
+const subs=Array.isArray(par[1])?par[1].map(x=>String(x??""))
+:String(par[1]??"").split(/[·,;|]/).map(x=>x.trim()).filter(Boolean);
+return[String(par[0]??""),subs];});
+c.peg=Array.isArray(c.peg)?[String(c.peg[0]??""),String(c.peg[1]??"")]
+:(c.peg?[String(c.peg),""]:c.peg);
+c.questoes=(Array.isArray(c.questoes)?c.questoes:[]).map(q=>{
+const n=normalizarQuestaoCliente(q);return[n.enunciado,n.alternativas,n.correta,n.comentario];});
+return c;}
 function htmlApostila(a){const t=TEMAS[temaAtual]||TEMAS.azul;
 const box=(titulo,corpo,fundo,borda)=>corpo?`<div style="background:${fundo};border-left:6px solid ${borda};padding:14px 16px;margin:14px 0;border-radius:6px"><b style="color:${t.primaria}">${titulo}</b><br>${corpo}</div>`:"";
 let h=`<div style="background:${t.primaria};color:#fff;padding:34px 28px;border-radius:10px;border-bottom:8px solid ${t.secundaria}">
@@ -459,7 +514,7 @@ a.capitulos.map(c=>`<li>${esc(c.disciplina)}</li>`).join("")+
 `<li>Checklist da véspera e do dia da prova</li></ol>
 <h2 style="color:${t.primaria};border-bottom:3px solid ${t.secundaria}">Como usar esta apostila</h2>
 <p>Regra de ouro: estude assunto por assunto, faça as questões do capítulo e anote o erro em uma linha. Priorize os quadros de pegadinha, letra de lei e resumo esquematizado na revisão.</p>`;
-a.capitulos.forEach((c,idx)=>{const cap=c.capitulo||{};
+a.capitulos.forEach((c,idx)=>{const cap=normalizarCapituloCliente(c.capitulo||{});
 h+=`<h2 style="color:#fff;background:${t.primaria};padding:12px 16px;border-radius:8px;border-bottom:5px solid ${t.secundaria}">${idx+1}. ${esc(c.disciplina)}</h2>`;
 (cap.teoria||[]).forEach(p=>h+=`<p>${esc(p)}</p>`);
 (cap.topicos||[]).forEach((tp,j)=>h+=`<h3 style="color:${t.primaria}">${idx+1}.${j+1} ${esc(tp[0])}</h3><p>${esc(tp[1])}</p>`);
@@ -530,7 +585,8 @@ async function executarSimulado(){
     evitar:job.questoes.map(q=>q.enunciado.slice(0,120))});
    job.formato=d.formato;
    const vistas=new Set(job.questoes.map(q=>normTxt(q.enunciado)));
-   (d.questoes||[]).forEach(q=>{if(!vistas.has(normTxt(q.enunciado))){
+   (d.questoes||[]).forEach(qBruta=>{const q=normalizarQuestaoCliente(qBruta);
+    if(q.enunciado&&!vistas.has(normTxt(q.enunciado))){
     job.questoes.push({...q,ia:d.ia||"",modelo:d.modelo||"",lote:inicio});vistas.add(normTxt(q.enunciado));}});
    job.proximo=Math.min(inicio+10,job.total);job.atualizadoEm=Date.now();
    await salvarJob("simulado",job);
@@ -553,8 +609,8 @@ async function executarSimulado(){
  }}
 function resumoIAQuestoes(qs){const cont={};(qs||[]).forEach(q=>{const k=q.ia||"IA da fila";cont[k]=(cont[k]||0)+1;});
  return Object.entries(cont).map(([k,v])=>k+" ("+v+")").join(" · ");}
-function letras(q){return q.alternativas.length===2?["C","E"]:["A","B","C","D","E"];}
-function mostrarSimulado(){$("simuladoArea").classList.remove("hide");
+function letras(q){return normalizarAlternativas(q?.alternativas).length===2?["C","E"]:["A","B","C","D","E"];}
+function mostrarSimulado(){simuladoAtual.questoes=(simuladoAtual.questoes||[]).map(normalizarQuestaoCliente);$("simuladoArea").classList.remove("hide");
 $("simuladoTitulo").innerHTML=(simuladoAtual.modo==="rapido"?"<b>Questões rápidas: "+esc(simuladoAtual.focoAssunto)+"</b> — ":"<b>"+esc(simuladoAtual.cargo)+"</b> — ")+esc(simuladoAtual.concurso)+
 " | Banca: "+esc(simuladoAtual.banca)+" | "+simuladoAtual.questoes.length+" questões"+
 "<br><small>Questões geradas por: "+esc(resumoIAQuestoes(simuladoAtual.questoes))+"</small>";
@@ -567,7 +623,7 @@ if($("simCronometro").checked){const marca=()=>{const m=String(Math.floor(segund
 ss=String(segundosSim%60).padStart(2,"0");$("cronometro").textContent="⏱ "+m+":"+ss;};marca();
 timerSim=setInterval(()=>{segundosSim++;marca();},1000);}
 $("simuladoArea").scrollIntoView({behavior:"smooth"});}
-function corrigirSimulado(){if(!simuladoAtual)return;clearInterval(timerSim);let acertos=0;
+function corrigirSimulado(){if(!simuladoAtual)return;simuladoAtual.questoes=(simuladoAtual.questoes||[]).map(normalizarQuestaoCliente);clearInterval(timerSim);let acertos=0;
 simuladoAtual.questoes.forEach((q,i)=>{const sel=document.querySelector(`input[name="sq${i}"]:checked`);
 const resp=sel?parseInt(sel.value):-1;if(resp===q.correta)acertos++;
 q.alternativas.forEach((a,k)=>{const el=$("sq"+i+"a"+k);el.classList.remove("certa","errada");
@@ -578,7 +634,7 @@ $("resultadoSimulado").innerHTML="<b>Resultado: "+acertos+"/"+total+" ("+pct+"%)
 (pct>=70?" — ritmo de aprovação, continue revisando os erros.":pct>=50?" — bom caminho, revise os comentários das erradas.":" — revise a teoria das matérias com mais erros e refaça outro simulado.");
 $("gabaritoSimulado").innerHTML="<h3>Gabarito comentado</h3>"+simuladoAtual.questoes.map((q,i)=>
 `<p><b>${i+1}. ${letras(q)[q.correta]}</b> — ${esc(q.comentario)}</p>`).join("");}
-function htmlSimuladoPdf(comGabarito=true){const t=TEMAS[temaAtual]||TEMAS.azul;const qs=simuladoAtual.questoes;
+function htmlSimuladoPdf(comGabarito=true){const t=TEMAS[temaAtual]||TEMAS.azul;const qs=(simuladoAtual.questoes||[]).map(normalizarQuestaoCliente);simuladoAtual.questoes=qs;
 let h=`<div style="background:${t.primaria};color:#fff;padding:26px;border-radius:8px;border-bottom:8px solid ${t.secundaria}">
 <p style="letter-spacing:2px;font-size:11px;margin:0">EDITALMASTER IA · SIMULADO PERSONALIZADO</p>
 <h1 style="color:#fff;margin:8px 0">Simulado — ${esc(simuladoAtual.cargo)}</h1>
