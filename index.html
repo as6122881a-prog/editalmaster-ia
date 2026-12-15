@@ -67,17 +67,20 @@ td button{padding:10px 12px;font-size:14px}
 <section id="login" class="card">
 <div class="tabs"><button id="tabSocio" class="on" onclick="aba('socio')">Sócio</button>
 <button id="tabMaster" onclick="aba('master')">Master</button></div>
-<div id="formSocio"><label>Usuário do sócio<input id="usuario" autocomplete="username" autocapitalize="none"></label>
+<div id="formSocio"><label>Usuário do sócio<input id="usuario" autocomplete="username" autocapitalize="none" placeholder="Ex.: junio"></label>
+<label>Telefone / WhatsApp<input id="telefone" type="tel" autocomplete="tel" inputmode="tel" placeholder="Ex.: (68) 99999-8888"></label>
+<p><small>Entre com o usuário e o telefone cadastrados pelo Master.</small></p>
 <button onclick="entrarSocio()">ACESSAR PAINEL</button></div>
 <div id="formMaster" class="hide"><label>Senha Master<input id="senha" type="password" autocomplete="current-password"></label>
 <button onclick="entrarMaster()">ACESSAR PAINEL</button>
 <p id="masterNovo" class="hide">Primeiro acesso: a senha digitada será criada como senha Master.</p></div>
 <p id="msgLogin"></p></section>
 <section id="painel" class="hide">
-<button class="sec" onclick="sair()">← Voltar para login</button>
+<button class="sec" onclick="sair()">Sair</button>
 <div id="gestao" class="card hide"><h2>Gestão Global</h2>
 <h3>Adicionar sócio manualmente</h3>
-<input id="novoNome" placeholder="Nome do sócio"><input id="novoUsuario" placeholder="Usuário (login)">
+<input id="novoNome" placeholder="Nome do sócio"><input id="novoUsuario" placeholder="Usuário (login único, ex.: junio)">
+<input id="novoTelefone" type="tel" inputmode="tel" placeholder="Telefone / WhatsApp com DDD (ex.: 68999998888)">
 <input id="novoCreditos" type="number" placeholder="Créditos" value="1">
 <label><input id="novoVitalicio" type="checkbox" style="width:auto"> Vitalício</label><br>
 <button onclick="adicionarSocio()">Adicionar sócio</button>
@@ -156,13 +159,14 @@ body:JSON.stringify(body)});const d=await r.json().catch(()=>({ok:false,message:
 if(!d.ok)throw new Error(d.message||"Algo deu errado. Tente de novo.");return d;}
 function aba(a){$("tabSocio").classList.toggle("on",a==="socio");$("tabMaster").classList.toggle("on",a==="master");
 $("formSocio").classList.toggle("hide",a!=="socio");$("formMaster").classList.toggle("hide",a!=="master");}
-async function entrarSocio(){try{const d=await api({acao:"socio-login",usuario:$("usuario").value});
+async function entrarSocio(){try{const d=await api({acao:"socio-login",usuario:$("usuario").value,telefone:$("telefone").value});
 token=d.token;papel="socio";salvar();abrir();}catch(e){$("msgLogin").innerHTML='<span class="erro">'+e.message+"</span>";}}
 async function entrarMaster(){try{const st=await api({acao:"master-status"});
 const d=await api({acao:st.masterCriado?"master-login":"master-criar-senha",senha:$("senha").value});
 token=d.token;papel="master";salvar();abrir();}catch(e){$("msgLogin").innerHTML='<span class="erro">'+e.message+"</span>";}}
 function salvar(){localStorage.setItem("em_token",token);localStorage.setItem("em_papel",papel);}
-function sair(){token="";papel="";localStorage.removeItem("em_token");localStorage.removeItem("em_papel");
+async function sair(){try{if(token)await api({acao:"sair",token});}catch(e){}
+token="";papel="";localStorage.removeItem("em_token");localStorage.removeItem("em_papel");
 $("painel").classList.add("hide");$("login").classList.remove("hide");$("creditos").classList.add("hide");}
 async function abrir(){$("login").classList.add("hide");$("painel").classList.remove("hide");
 $("creditos").classList.remove("hide");$("gestao").classList.toggle("hide",papel!=="master");
@@ -174,13 +178,17 @@ await saldo();if(papel==="master")listarSocios();listarSalvas();carregarProgress
 async function saldo(){try{const d=await api({acao:"meu-saldo",token});
 $("saldo").textContent=(papel==="master"||d.socio?.vitalicio)?"∞":(d.socio?.creditos??0);}catch(e){}}
 async function listarSocios(){const d=await api({acao:"gestao",op:"listar",token});
-$("listaSocios").innerHTML='<div class="table-wrap"><table><tr><th>Sócio/Usuário</th><th>Tipo</th><th>Créditos</th><th>Status</th><th>Ações</th></tr>'+
-d.socios.map(s=>`<tr><td>${esc(s.nome)}<br>${esc(s.usuario)}</td><td>${s.vitalicio?"Vitalício":"Créditos"}</td><td>${s.vitalicio?"∞":s.creditos}</td><td>${s.ativo?"Ativo":"Bloqueado"}</td>
-<td><button class="sec" onclick="editarSocio('${s.usuario}')">Editar créditos</button>
+$("listaSocios").innerHTML='<div class="table-wrap"><table><tr><th>Sócio/Usuário</th><th>Telefone</th><th>Tipo</th><th>Créditos</th><th>Status</th><th>Ações</th></tr>'+
+d.socios.map(s=>`<tr><td>${esc(s.nome)}<br>${esc(s.usuario)}</td><td>${s.temTelefone?esc(s.telefoneMascarado):'<span class="erro">Sem telefone — cadastre para liberar o login</span>'}</td><td>${s.vitalicio?"Vitalício":"Créditos"}</td><td>${s.vitalicio?"∞":s.creditos}</td><td>${s.ativo?"Ativo":"Bloqueado"}</td>
+<td><button class="sec" onclick="editarTelefone('${s.usuario}')">${s.temTelefone?"Editar telefone":"Cadastrar telefone"}</button>
+<button class="sec" onclick="editarSocio('${s.usuario}')">Editar créditos</button>
 <button class="sec" onclick="alternar('${s.usuario}',${!s.ativo})">${s.ativo?"Bloquear":"Reativar"}</button>
 <button class="sec" onclick="excluirSocio('${s.usuario}')">Excluir</button></td></tr>`).join("")+"</table></div>";}
 async function adicionarSocio(){try{await api({acao:"gestao",op:"adicionar",token,nome:$("novoNome").value,
-usuario:$("novoUsuario").value,creditos:$("novoCreditos").value,vitalicio:$("novoVitalicio").checked});listarSocios();}catch(e){alert(e.message);}}
+usuario:$("novoUsuario").value,telefone:$("novoTelefone").value,creditos:$("novoCreditos").value,vitalicio:$("novoVitalicio").checked});
+$("novoNome").value="";$("novoUsuario").value="";$("novoTelefone").value="";listarSocios();}catch(e){alert(e.message);}}
+async function editarTelefone(u){const t=prompt("Telefone / WhatsApp de "+u+" com DDD (ex.: 68999998888):");if(t===null)return;
+try{await api({acao:"gestao",op:"editar",token,usuario:u,telefone:t});listarSocios();}catch(e){alert(e.message);}}
 async function editarSocio(u){const c=prompt("Créditos de "+u+":");if(c===null)return;
 await api({acao:"gestao",op:"editar",token,usuario:u,creditos:c});listarSocios();}
 async function alternar(u,ativo){await api({acao:"gestao",op:"editar",token,usuario:u,ativo});listarSocios();}
