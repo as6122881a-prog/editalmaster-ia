@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- EditalMaster IA v21: dados do cargo conferidos e PDF limpo -->
+<!-- EditalMaster IA v22: telas reorganizadas em categorias, mesma logica -->
 <html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0b0b0f">
@@ -67,6 +67,18 @@ td button{padding:10px 12px;font-size:14px}
 .ja-gerado{background:#12351f;color:#9fe8b1;border:1px solid #2f9e5f}
 .disc-linha{border-bottom:1px solid #333;padding:10px 0}
 .disc-linha button{padding:8px 12px;min-height:40px;font-size:14px}
+.nav-categorias{position:sticky;top:54px;z-index:8;display:flex;flex-wrap:wrap;gap:8px;background:#0b0b0fee;padding:10px 0;margin:6px 0}
+.nav-categorias button{flex:1 1 120px;opacity:.6;margin:0}
+.nav-categorias button.on{opacity:1;outline:2px solid #e8c766}
+.subnav{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.subnav button{flex:1 1 180px;margin:0}
+.atalhos{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0}
+.atalho{text-align:left;height:100%}
+.atalho small{display:block;font-weight:400;margin-top:4px}
+.resumo-inicio{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0}
+.resumo-inicio div{background:#101017;border:1px solid #c9a22755;border-radius:12px;padding:12px}
+.resumo-inicio b{color:#e8c766;display:block}
+@media (max-width:640px){.nav-categorias{top:48px}.nav-categorias button{flex:1 1 30%;width:auto;font-size:14px;padding:10px 6px}.atalhos,.resumo-inicio{grid-template-columns:1fr}.subnav button{width:100%}}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}button:active{transform:none}}
 </style></head><body>
 <div id="creditos" class="hide">Créditos: <span id="saldo">∞</span></div>
@@ -86,6 +98,30 @@ td button{padding:10px 12px;font-size:14px}
 <p id="msgLogin"></p></section>
 <section id="painel" class="hide">
 <button class="sec" onclick="sair()">Sair</button>
+<nav class="nav-categorias" aria-label="Categorias do EditalMaster IA">
+<button id="navInicio" class="on" onclick="mostrarCategoria('inicio')">Início</button>
+<button id="navEditais" class="sec" onclick="mostrarCategoria('editais')">Editais</button>
+<button id="navApostilas" class="sec" onclick="mostrarCategoria('apostilas')">Apostilas</button>
+<button id="navSimulados" class="sec" onclick="mostrarCategoria('simulados')">Simulados</button>
+<button id="navSocios" class="sec hide" onclick="mostrarCategoria('socios')">Sócios</button>
+</nav>
+<div id="viewInicio" class="view">
+<div class="card"><h2>Início</h2>
+<p>Escolha uma categoria para continuar. Cada área fica separada, sem empilhar tudo na mesma tela.</p>
+<div class="resumo-inicio">
+<div><b>Perfil</b><span id="resumoPerfil">—</span></div>
+<div><b>Créditos</b><span id="resumoCreditos">∞</span></div>
+<div><b>Edital nesta conta</b><span id="resumoEdital">Nenhum edital analisado ainda.</span></div>
+<div><b>Apostilas salvas</b><span id="resumoSalvas">—</span></div>
+</div>
+<div class="atalhos">
+<button class="atalho" onclick="mostrarCategoria('editais')">Editais<small>Anexar ou colar o edital, analisar e ver os cargos.</small></button>
+<button class="atalho" onclick="mostrarCategoria('apostilas')">Apostilas<small>Gerar apostila do cargo e abrir as apostilas salvas.</small></button>
+<button class="atalho" onclick="mostrarCategoria('simulados')">Simulados<small>Criar simulado, simulado personalizado e questões rápidas.</small></button>
+<button class="atalho sec" onclick="mostrarCategoria('apostilas','cardSalvas')">Apostilas Salvas<small>Consultar, abrir ou excluir apostilas já geradas.</small></button>
+<button id="atalhoSocios" class="atalho sec hide" onclick="mostrarCategoria('socios')">Sócios<small>Gestão Global: adicionar e gerenciar sócios.</small></button>
+</div></div></div>
+<div id="viewSocios" class="view hide">
 <div id="gestao" class="card hide"><h2>Gestão Global</h2>
 <h3>Adicionar sócio manualmente</h3>
 <input id="novoNome" placeholder="Nome do sócio"><input id="novoUsuario" placeholder="Usuário (login único, ex.: junio)">
@@ -94,7 +130,10 @@ td button{padding:10px 12px;font-size:14px}
 <label><input id="novoVitalicio" type="checkbox" style="width:auto"> Vitalício</label><br>
 <button onclick="adicionarSocio()">Adicionar sócio</button>
 <h3>Sócios salvos no Master</h3><div id="listaSocios"></div></div>
-<div class="card"><h2>Nova apostila</h2>
+</div>
+<div id="viewEditais" class="view hide">
+<div class="card"><h2>Editais</h2>
+<h3>Nova apostila</h3>
 <p>Anexe o edital em PDF/TXT ou cole o texto. A IA identifica banca, cargos e matérias de cada cargo sem misturar.</p>
 <input id="arquivo" type="file">
 <textarea id="textoEdital" rows="6" placeholder="Ou cole aqui o texto do edital"></textarea>
@@ -102,7 +141,16 @@ td button{padding:10px 12px;font-size:14px}
 <button onclick="analisar()">Analisar edital</button>
 <div id="progApostila" class="progresso hide"><div></div></div>
 <p id="msgAnalise"></p><div id="retomadaApostila"></div><div id="cargos"></div></div>
-<div class="card"><h2>Gerar Simulado personalizado</h2>
+</div>
+<div id="viewSimulados" class="view hide">
+<div class="card"><h2>Simulados</h2>
+<div class="subnav">
+<button class="sec" onclick="mostrarCategoria('editais')">Criar Simulado do edital analisado</button>
+<button class="sec" onclick="mostrarCategoria('simulados','simConcurso')">Gerar Simulado Personalizado</button>
+<button class="sec" onclick="mostrarCategoria('simulados','rapAssunto')">Questões rápidas por assunto</button>
+</div>
+<p>Para simulado fiel a um cargo, analise o edital em <b>Editais</b> e toque em “Gerar simulado deste cargo”. Para montar do seu jeito, use o formulário abaixo.</p>
+<h3>Gerar Simulado personalizado</h3>
 <p>Simulado fiel ao edital e ao estilo da banca. Responda na tela com correção automática ou baixe o PDF A4 padrão prova oficial, com folha de respostas e gabarito comentado no final.</p>
 <p id="regraCreditoSimulado"><b>Crédito:</b> sócio gasta <b>1 crédito por simulado</b> (qualquer quantidade de questões). Master e sócio vitalício: ilimitado.</p>
 <div class="grid2">
@@ -147,13 +195,22 @@ td button{padding:10px 12px;font-size:14px}
 <button class="sec" onclick="baixarPdfSimulado()">Baixar PDF do simulado (A4)</button>
 <p id="resultadoSimulado"></p><div id="gabaritoSimulado"></div>
 </div></div>
-<div class="card"><h2>Apostilas Salvas</h2>
+</div>
+<div id="viewApostilas" class="view hide">
+<div class="card"><h2>Apostilas</h2>
+<div class="subnav">
+<button onclick="mostrarCategoria('editais')">Gerar Apostila</button>
+<button class="sec" onclick="mostrarCategoria('apostilas','cardSalvas')">Apostilas Salvas</button>
+</div>
+<p>Para gerar, analise o edital em <b>Editais</b> e toque em “Gerar apostila deste cargo”. A apostila pronta abre aqui e fica guardada em Apostilas Salvas.</p></div>
+<div class="card" id="cardSalvas"><h2>Apostilas Salvas</h2>
 <p>Depois de baixar ou salvar o PDF, você pode excluir a apostila para não sobrecarregar o servidor.</p>
 <p id="msgSalvas"></p><div id="salvas"></div></div>
 <div class="card hide" id="leitura"><h2 id="tituloApostila"></h2>
 <h3>Tema de cores</h3><div class="temas" data-temas></div>
 <button onclick="baixarPdf()">Baixar PDF da apostila (A4)</button>
 <div id="conteudoApostila"></div></div>
+</div>
 </section></div>
 <script>
 const SUPABASE_URL="https://sjadsavlzitrobfqvpzi.supabase.co";
@@ -196,6 +253,32 @@ if(!d.ok){const e=new Error(d.message||"Algo deu errado. Tente de novo.");
 e.erro=d.erro||"";e.status=r.status;throw e;}return d;}
 function aba(a){$("tabSocio").classList.toggle("on",a==="socio");$("tabMaster").classList.toggle("on",a==="master");
 $("formSocio").classList.toggle("hide",a!=="socio");$("formMaster").classList.toggle("hide",a!=="master");}
+// v22: apenas organizacao visual em categorias. Nenhuma regra, dado ou fluxo
+// muda: os mesmos blocos sao mostrados um por vez conforme a categoria.
+let categoriaAtual="inicio";
+function mostrarCategoria(cat,alvo,semRolagemTopo){
+ if(cat==="socios"&&papel!=="master")cat="inicio";
+ if(!["inicio","editais","apostilas","simulados","socios"].includes(cat))cat="inicio";
+ categoriaAtual=cat;
+ ["inicio","editais","apostilas","simulados","socios"].forEach(c=>{
+  const nome=c[0].toUpperCase()+c.slice(1),v=$("view"+nome),b=$("nav"+nome);
+  if(v)v.classList.toggle("hide",c!==cat);
+  if(b){b.classList.toggle("on",c===cat);b.classList.toggle("sec",c!==cat);
+   b.setAttribute("aria-current",c===cat?"page":"false");}});
+ atualizarResumoInicio();
+ if(alvo){const el=$(alvo);if(el)setTimeout(()=>el.scrollIntoView({behavior:"smooth",block:"start"}),60);}
+ else if(!semRolagemTopo)window.scrollTo({top:0,behavior:"smooth"});}
+function atualizarResumoInicio(){
+ const rp=$("resumoPerfil");if(!rp)return;
+ rp.textContent=papel==="master"?"Master":(papel==="socio"?"Sócio":"—");
+ const rc=$("resumoCreditos");if(rc)rc.textContent=$("saldo")?$("saldo").textContent:"∞";
+ const re=$("resumoEdital");
+ if(re)re.textContent=(typeof analise!=="undefined"&&analise&&analise.cargos&&analise.cargos.length)
+  ?((analise.banca?analise.banca+" · ":"")+(analise.concurso||"Edital analisado")+" — "+analise.cargos.length+" cargo(s)")
+  :"Nenhum edital analisado ainda.";
+ const rs=$("resumoSalvas");
+ if(rs)rs.textContent=(typeof apostilasSalvasCache!=="undefined"&&Array.isArray(apostilasSalvasCache))
+  ?String(apostilasSalvasCache.length):"—";}
 async function entrarSocio(){try{const d=await api({acao:"socio-login",usuario:$("usuario").value,telefone:$("telefone").value});
 prepararTrocaConta("socio:"+String(d.socio?.usuario||$("usuario").value).trim().toLowerCase());
 token=d.token;papel="socio";salvar();await abrir();}catch(e){$("msgLogin").innerHTML='<span class="erro">'+e.message+"</span>";}}
@@ -209,6 +292,7 @@ token="";papel="";definirConta("");
 localStorage.removeItem("em_token");localStorage.removeItem("em_papel");
 limparEstadoTrabalho();
 $("usuario").value="";$("telefone").value="";$("senha").value="";$("msgLogin").innerHTML="";
+mostrarCategoria("inicio",null,true);
 $("painel").classList.add("hide");$("login").classList.remove("hide");$("creditos").classList.add("hide");}
 // Limpa memória e tela do estado de trabalho. Não apaga o que está salvo na
 // chave da conta anterior: ao entrar de novo nela, só ela vê o próprio estado.
@@ -260,6 +344,9 @@ async function abrir(){
  limparEstadoTrabalho();carregarEstadoConta();
  $("login").classList.add("hide");$("painel").classList.remove("hide");
 $("creditos").classList.remove("hide");$("gestao").classList.toggle("hide",papel!=="master");
+$("navSocios").classList.toggle("hide",papel!=="master");
+$("atalhoSocios").classList.toggle("hide",papel!=="master");
+mostrarCategoria("inicio",null,true);
 renderTemas();
 $("regraCreditoSimulado").innerHTML=papel==="master"
 ?"<b>Crédito:</b> Master gera simulados ilimitados, sem gastar crédito."
@@ -269,7 +356,7 @@ $("regraCreditoRapidas").innerHTML=papel==="master"
 :"<b>Crédito:</b> sócio gasta <b>1 crédito por bloco</b> de questões rápidas (5 ou 10 questões). Sócio vitalício: ilimitado. Na retomada, não cobra de novo.";
 await saldo();if(papel==="master")listarSocios();listarSalvas();carregarProgressos();carregarHistorico();}
 async function saldo(){try{const d=await api({acao:"meu-saldo",token});
-$("saldo").textContent=(papel==="master"||d.socio?.vitalicio)?"∞":(d.socio?.creditos??0);}catch(e){}}
+$("saldo").textContent=(papel==="master"||d.socio?.vitalicio)?"∞":(d.socio?.creditos??0);atualizarResumoInicio();}catch(e){}}
 async function listarSocios(){const d=await api({acao:"gestao",op:"listar",token});
 $("listaSocios").innerHTML='<div class="table-wrap"><table><tr><th>Sócio/Usuário</th><th>Telefone</th><th>Tipo</th><th>Créditos</th><th>Status</th><th>Ações</th></tr>'+
 d.socios.map(s=>`<tr><td>${esc(s.nome)}<br>${esc(s.usuario)}</td><td>${s.temTelefone?esc(s.telefoneMascarado):'<span class="erro">Sem telefone — cadastre para liberar o login</span>'}</td><td>${s.vitalicio?"Vitalício":"Créditos"}</td><td>${s.vitalicio?"∞":s.creditos}</td><td>${s.ativo?"Ativo":"Bloqueado"}</td>
@@ -401,12 +488,12 @@ function renderCargos(){if(!analise)return;
    <button class="sec" onclick="simuladoDoCargo(${i})">Gerar simulado deste cargo</button></div>`;}).join("")+
  '<p><small><b>Prioridade de estudo estimada</b> pelo perfil da banca, do cargo e do conteúdo programático — não é percentual oficial de cobrança, salvo o selo “Edital:” quando o próprio edital traz peso ou quantidade de questões. Os selos ✓ mostram o que a sua conta já gerou, para não gerar duplicado sem querer. O selo ✨ indica matérias sugeridas pela IA quando o edital não traz grade programática explícita — é roteiro de estudo baseado no cargo e nas atribuições, não grade oficial.</small></p>'+
  '<button onclick="gerarTodos()">Gerar apostilas de todos os cargos</button>';
- const dl=$("listaAssuntos");if(dl)dl.innerHTML=[...assuntos].map(x=>`<option value="${esc(x)}">`).join("");}
+ const dl=$("listaAssuntos");if(dl)dl.innerHTML=[...assuntos].map(x=>`<option value="${esc(x)}">`).join("");atualizarResumoInicio();}
 function questoesRapidasDaDisciplina(i,j){const c=analise.cargos[i],d=(c.disciplinas||[])[j];if(!d)return;
  simuladoDoCargo(i);
  $("rapAssunto").value=d.nome;
  $("msgSimulado").innerHTML='<span class="ok">Matéria carregada: '+esc(d.nome)+'. Escolha 5 ou 10 questões e toque em Gerar questões rápidas. Se quiser um assunto menor, edite o campo do assunto.</span>';
- $("rapAssunto").scrollIntoView({behavior:"smooth",block:"center"});}
+ mostrarCategoria("simulados","rapAssunto");}
 async function gerarQuestoesRapidas(){
  const assunto=$("rapAssunto").value.trim();
  const total=parseInt($("rapQtd").value)||5;
@@ -437,7 +524,7 @@ function duplicarConfigSimulado(){
  if(cfg.tema&&TEMAS[cfg.tema])escolherTema(cfg.tema);
  $("simCronometro").checked=cfg.cronometro!==false;
  $("msgSimulado").innerHTML='<span class="ok">Configuração do último simulado duplicada: banca, estilo, quantidade, concurso e tema reaproveitados. Troque o cargo ou o tema se quiser e toque em Gerar Simulado.</span>';
- $("simCargo").scrollIntoView({behavior:"smooth",block:"center"});}
+ mostrarCategoria("simulados","simCargo");}
 
 let pdfJsPromise=null;
 function carregarPdfJs(){if(window.pdfjsLib)return Promise.resolve();
@@ -574,7 +661,7 @@ $("salvas").innerHTML=d.apostilas.length?d.apostilas.map(a=>
 `<p><span><b>${esc(a.cargo)}</b> — ${esc(a.concurso)}${papel==="master"&&a.usuario?"<br><small>Dono: "+esc(a.usuario)+"</small>":""}</span>
 <span><button class="sec" onclick="abrirSalva('${a.id}')">Abrir</button>
 <button class="excluir" onclick="excluirSalva('${a.id}',this)">Excluir</button></span></p>`).join("")
-:"Nenhuma apostila salva ainda.";}catch(e){}}
+:"Nenhuma apostila salva ainda.";atualizarResumoInicio();}catch(e){}}
 async function excluirSalva(id,botao){
 if(!confirm("Excluir esta apostila salva do servidor? Depois de excluir, não tem como recuperar. Baixe o PDF antes se ainda precisar dela."))return;
 try{if(botao){botao.disabled=true;botao.textContent="Excluindo...";}
@@ -728,7 +815,7 @@ h+=`<h2 style="color:${t.primaria};border-bottom:3px solid ${t.secundaria}">Chec
 <p>Documento de identificação, ${a.caneta?esc(a.caneta):"caneta esferográfica transparente na cor permitida pelo edital"}, local e horário conferidos, revisão leve e sono em dia.</p>
 <p style="font-size:11px">Gera apostila de qualquer concurso e cargo, com a banca identificada do edital: Neilton Brito da Silva — Todos os direitos reservados</p>`;
 return h;}
-function mostrar(){$("leitura").classList.remove("hide");
+function mostrar(){mostrarCategoria("apostilas",null,true);$("leitura").classList.remove("hide");
 $("tituloApostila").textContent=apostilaAtual.cargo+" — "+apostilaAtual.concurso;
 $("conteudoApostila").innerHTML=htmlApostila(apostilaAtual);$("leitura").scrollIntoView({behavior:"smooth"});}
 function imprimirHtml(titulo,corpo){const w=window.open("","_blank");
@@ -749,7 +836,7 @@ const qtdProva=parseInt(String(analise.estiloProva?.questoes||"").replace(/\D/g,
   if(padroes.includes(qtdProva))$("simQtd").value=String(qtdProva);
   else{$("simQtd").value="custom";$("simQtdCustom").value=qtdProva;}qtdSimuladoMudou();}
  $("msgSimulado").innerHTML='<span class="ok">Cargo carregado do edital'+(qtdProva?" com "+qtdProva+" questões na proporção da prova":"")+'. Toque em Gerar Simulado.</span>';
-salvarEstadoConta();$("simQtd").scrollIntoView({behavior:"smooth",block:"center"});}
+salvarEstadoConta();mostrarCategoria("simulados","simQtd");}
 function disciplinasDoSimulado(){const linhas=$("simDisciplinas").value.split("\n").map(x=>x.trim()).filter(Boolean);
 if(linhas.length)return linhas.map(l=>{const [nome,...resto]=l.split(":");
 const estruturada=(simDisciplinasEstruturadas||[]).find(d=>normTxt(d.nome)===normTxt(nome.trim()));
@@ -809,7 +896,7 @@ async function executarSimulado(){
 function resumoIAQuestoes(qs){const cont={};(qs||[]).forEach(q=>{const k=q.ia||"IA da fila";cont[k]=(cont[k]||0)+1;});
  return Object.entries(cont).map(([k,v])=>k+" ("+v+")").join(" · ");}
 function letras(q){return normalizarAlternativas(q?.alternativas).length===2?["C","E"]:["A","B","C","D","E"];}
-function mostrarSimulado(){simuladoAtual.questoes=(simuladoAtual.questoes||[]).map(normalizarQuestaoCliente);$("simuladoArea").classList.remove("hide");
+function mostrarSimulado(){mostrarCategoria("simulados",null,true);simuladoAtual.questoes=(simuladoAtual.questoes||[]).map(normalizarQuestaoCliente);$("simuladoArea").classList.remove("hide");
 $("simuladoTitulo").innerHTML=(simuladoAtual.modo==="rapido"?"<b>Questões rápidas: "+esc(simuladoAtual.focoAssunto)+"</b> — ":"<b>"+esc(simuladoAtual.cargo)+"</b> — ")+esc(simuladoAtual.concurso)+
 " | Banca: "+esc(simuladoAtual.banca)+" | "+simuladoAtual.questoes.length+" questões"+
 "<br><small>Questões geradas por: "+esc(resumoIAQuestoes(simuladoAtual.questoes))+"</small>";
