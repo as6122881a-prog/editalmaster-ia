@@ -238,7 +238,7 @@ function carregarEstadoConta(){if(!contaAtual)return;
  let e=null;try{e=JSON.parse(localStorage.getItem(chaveConta("estado"))||"null");}catch(x){}
  if(!e)return;
  $("textoEdital").value=e.textoEdital||"";
- if(e.analise&&Array.isArray(e.analise.cargos))analise=e.analise;
+ if(e.analise&&Array.isArray(e.analise.cargos)&&e.analise.cargos.length)analise=e.analise;
  simDisciplinasEstruturadas=e.simDisciplinasEstruturadas||null;
  const sim=e.sim||{};
  $("simConcurso").value=sim.concurso||"";$("simCargo").value=sim.cargo||"";
@@ -458,6 +458,9 @@ async function analisar(){try{$("msgAnalise").textContent="Lendo o edital inteir
 let textoBruto=$("textoEdital").value.trim();const f=$("arquivo").files[0];if(f)textoBruto=await lerArquivo(f);
 const limpeza=limparTextoEdital(textoBruto);
 const d=await api({acao:"analisar-edital",token,texto:limpeza.texto});analise=d.analise;
+// v19: análise vazia nunca é sucesso nem fica salva na conta.
+if(!analise||!Array.isArray(analise.cargos)||!analise.cargos.length){analise=null;
+ throw new Error("Não consegui identificar os cargos deste edital agora. Nenhum crédito foi cobrado: confira se o arquivo é o edital completo e toque em Analisar edital de novo.");}
 // Edital longo: etapa 2 extrai as matérias cargo a cargo, com o conteúdo
 // programático completo preservado, sem misturar e sem estourar a IA.
 if(analise.pendenteDisciplinas&&Array.isArray(analise.cargos)){
