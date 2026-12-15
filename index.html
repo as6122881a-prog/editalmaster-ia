@@ -303,18 +303,9 @@ function limparTextoEdital(bruto){
   if(k.length>=80&&vistas.has(k))continue;
   vistas.add(k);semRep.push(l);}
  texto=semRep.join("\n");
- if(texto.length>25000){
-  const blocos=[];let atual="";
-  for(const l of texto.split("\n")){
-   if((atual+"\n"+l).length>1400&&atual){blocos.push(atual);atual=l;}
-   else atual=atual?atual+"\n"+l:l;}
-  if(atual)blocos.push(atual);
-  const mantidos=[];let total=0;
-  blocos.forEach((b,i)=>{const k=normTxt(b),imp=importante.test(k),rui=ruido.test(k);
-   const datas=(b.match(/\d{1,2}\/\d{1,2}\/\d{2,4}/g)||[]).length;
-   if(i<4||imp||(!rui&&datas<6)){if(total+b.length<=75000||imp){mantidos.push(b);total+=b.length;}}});
-  if(mantidos.join("\n").length>=2000)texto=mantidos.join("\n");}
- texto=texto.slice(0,90000);
+ // v15: NUNCA descartar blocos nem cortar em 90 mil: em edital longo o
+ // conteúdo programático fica no fim e era perdido. Só cabeçalho repetido sai.
+ texto=texto.slice(0,650000);
  return {texto,caracteresOriginais:original.length,caracteresFinais:texto.length,
   reducaoPercentual:original.length?Math.max(0,Math.round((1-texto.length/original.length)*100)):0};}
 function novoIdGeracao(p){const dono=(contaAtual||"sem-conta").replace(/[^a-z0-9]+/gi,"-");
@@ -458,15 +449,40 @@ pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/p
 const pdf=await pdfjsLib.getDocument({data:buf}).promise;let texto="";
 for(let i=1;i<=pdf.numPages;i++){const p=await pdf.getPage(i);const c=await p.getTextContent();
 texto+=c.items.map(x=>x.str).join(" ")+"\n";}return texto;}
-async function analisar(){try{$("msgAnalise").textContent="Lendo o edital e identificando cargos e matérias...";
+function textoProgramatico(texto){
+ const k=String(texto||"").toLowerCase();
+ const marcadores=["conteúdos programáticos","conteudos programaticos","conteúdo programático","conteudo programatico","programa de prova","conteúdo das provas"];
+ let ini=-1;for(const m of marcadores){const pos=k.lastIndexOf(m);if(pos>ini&&texto.length-pos>1500)ini=pos;}
+ return ini<0?texto:texto.slice(Math.max(0,ini-200),ini+240000);}
+async function analisar(){try{$("msgAnalise").textContent="Lendo o edital inteiro e identificando todos os cargos...";
 let textoBruto=$("textoEdital").value.trim();const f=$("arquivo").files[0];if(f)textoBruto=await lerArquivo(f);
 const limpeza=limparTextoEdital(textoBruto);
-if(limpeza.reducaoPercentual>0)$("msgAnalise").textContent="Edital limpo: removidos cronogramas, repetições e ruídos ("+limpeza.reducaoPercentual+"% menor), mantendo cargos, banca e conteúdo programático. Analisando...";
 const d=await api({acao:"analisar-edital",token,texto:limpeza.texto});analise=d.analise;
+// Edital longo: etapa 2 extrai as matérias cargo a cargo, com o conteúdo
+// programático completo preservado, sem misturar e sem estourar a IA.
+if(analise.pendenteDisciplinas&&Array.isArray(analise.cargos)){
+ for(let i=0;i<analise.cargos.length;i++){
+  const cargo=analise.cargos[i];
+  $("msgAnalise").textContent="Cargos identificados: "+analise.cargos.length+". Analisando matérias do cargo "+(i+1)+" de "+analise.cargos.length+": "+cargo.nome+"...";
+  let ultimoErro=null;
+  for(let tent=0;tent<3;tent++){
+   try{const dc=await api({acao:"analisar-cargo",token,texto:textoProgramatico(limpeza.texto),textoProgramatico:true,
+     concurso:analise.concurso,banca:analise.banca,cargoInfo:cargo});
+    analise.cargos[i]={...cargo,...dc.cargo};ultimoErro=null;break;}
+   catch(e){ultimoErro=e;
+    if(tent<2&&(ehLimiteIA(e)||e.status===502||!e.status)){
+     $("msgAnalise").textContent="IA ocupada no cargo "+cargo.nome+". Aguardando alguns segundos e tentando de novo ("+(tent+2)+"/3)...";
+     await new Promise(r=>setTimeout(r,6000+tent*6000));}
+    else break;}}
+  if(ultimoErro)throw ultimoErro;
+  salvarEstadoConta();}
+ analise.pendenteDisciplinas=false;
+ analise.temMateriasSugeridas=analise.cargos.some(c=>c.materiasSugeridas);}
 $("msgAnalise").innerHTML='<span class="ok">Banca: '+esc(analise.banca)+" | "+esc(analise.concurso)+"</span>"+
+'<br><small>'+analise.cargos.length+' cargo(s) identificado(s) com as matérias de cada um.</small>'+
 (d.ia?'<br><small>Análise feita por: '+esc(d.ia)+"</small>":"")+
 (analise.temMateriasSugeridas?'<br><small>✨ Este edital não traz grade de matérias explícita em um ou mais cargos: as matérias foram sugeridas pela IA com base no cargo e nas atribuições. Você pode gerar apostilas, questões rápidas e simulados normalmente.</small>':"")+
-(limpeza.reducaoPercentual>0?'<br><small>Limpeza do edital: '+limpeza.caracteresOriginais.toLocaleString("pt-BR")+" → "+limpeza.caracteresFinais.toLocaleString("pt-BR")+" caracteres (-"+limpeza.reducaoPercentual+"%).</small>":"");
+(limpeza.reducaoPercentual>0?"<br><small>Limpeza do edital: "+limpeza.caracteresOriginais.toLocaleString("pt-BR")+" para "+limpeza.caracteresFinais.toLocaleString("pt-BR")+" caracteres, preservando o conteúdo programático.</small>":"");
 renderCargos();carregarHistorico();salvarEstadoConta();
 }catch(e){salvarEstadoConta();
  $("msgAnalise").innerHTML='<span class="erro">'+esc(mensagemLimite(e))+"</span>"+
@@ -485,10 +501,35 @@ async function executarApostila(){
   progresso("progApostila",job.capitulos.length,cargo.disciplinas.length);
   for(let idx=job.proximo;idx<cargo.disciplinas.length;idx++){
    const disc=cargo.disciplinas[idx];
-   $("msgAnalise").textContent="Gerando capítulo "+(idx+1)+"/"+cargo.disciplinas.length+": "+disc.nome+"...";
-   const d=await api({acao:"capitulo",token,concurso:an.concurso,cargo:cargo.nome,banca:an.banca,
-    nivel:cargo.nivel||an.nivel||"",area:an.area||"",tipo:an.tipo||"",
-    disciplina:disc,cobrarCredito:true,chaveCredito:job.id,geracaoId:job.id});
+   // v15: capítulo em lotes menores (teoria, depois questões), com nova
+   // tentativa automática em limite/erro passageiro e teoria salva na retomada.
+   const chamarParte=async(parte,extra)=>{
+    let ultimoErro=null;
+    for(let tent=0;tent<3;tent++){
+     try{return await api({acao:"capitulo",token,parte,concurso:an.concurso,cargo:cargo.nome,banca:an.banca,
+      nivel:cargo.nivel||an.nivel||"",area:an.area||"",tipo:an.tipo||"",
+      disciplina:disc,cobrarCredito:parte!=="teoria",chaveCredito:job.id,geracaoId:job.id,...(extra||{})});}
+     catch(e){ultimoErro=e;
+      if(tent<2&&(ehLimiteIA(e)||e.status===502||!e.status)){
+       $("msgAnalise").textContent="IA ocupada no capítulo "+(idx+1)+" ("+disc.nome+"). Aguardando e tentando de novo ("+(tent+2)+"/3), sem perder o progresso...";
+       await new Promise(r=>setTimeout(r,8000+tent*7000));}
+      else break;}}
+    throw ultimoErro;};
+   let d=null;
+   if(job.parcial&&job.parcial.indice===idx&&job.parcial.capitulo){
+    $("msgAnalise").textContent="Retomando capítulo "+(idx+1)+"/"+cargo.disciplinas.length+": "+disc.nome+" (questões)...";
+    d=await chamarParte("questoes",{capituloParcial:job.parcial.capitulo});
+   }else{
+    $("msgAnalise").textContent="Gerando capítulo "+(idx+1)+"/"+cargo.disciplinas.length+": "+disc.nome+" (teoria)...";
+    const dt=await chamarParte("teoria");
+    if(dt.cache||(dt.capitulo&&Array.isArray(dt.capitulo.questoes)&&dt.capitulo.questoes.length>=5)){d=dt;}
+    else{
+     job.parcial={indice:idx,capitulo:dt.capitulo,ia:dt.ia||"",modelo:dt.modelo||""};
+     job.atualizadoEm=Date.now();await salvarJob("apostila",job);
+     $("msgAnalise").textContent="Gerando capítulo "+(idx+1)+"/"+cargo.disciplinas.length+": "+disc.nome+" (questões comentadas)...";
+     d=await chamarParte("questoes",{capituloParcial:dt.capitulo});
+     if(!d.ia&&dt.ia)d.ia=dt.ia;}}
+   job.parcial=null;
    if(!job.capitulos.some(c=>c.indice===idx))
     job.capitulos.push({indice:idx,disciplina:disc.nome,grupo:disc.grupo,capitulo:normalizarCapituloCliente(d.capitulo),
      ia:d.ia||"",iaOriginal:d.iaOriginal||"",cache:!!d.cache,modelo:d.modelo||""});
