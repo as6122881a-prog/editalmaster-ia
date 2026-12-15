@@ -89,7 +89,7 @@ td button{padding:10px 12px;font-size:14px}
 <h3>Tema de cores da apostila</h3><div class="temas" data-temas></div>
 <button onclick="analisar()">Analisar edital</button>
 <div id="progApostila" class="progresso hide"><div></div></div>
-<p id="msgAnalise"></p><div id="cargos"></div></div>
+<p id="msgAnalise"></p><div id="retomadaApostila"></div><div id="cargos"></div></div>
 <div class="card"><h2>Gerar Simulado personalizado</h2>
 <p>Simulado fiel ao edital e ao estilo da banca. Responda na tela com correção automática ou baixe o PDF A4 padrão prova oficial, com folha de respostas e gabarito comentado no final.</p>
 <p id="regraCreditoSimulado"><b>Crédito:</b> sócio gasta <b>1 crédito por simulado</b> (qualquer quantidade de questões). Master e sócio vitalício: ilimitado.</p>
@@ -112,7 +112,7 @@ td button{padding:10px 12px;font-size:14px}
 <label><input id="simCronometro" type="checkbox" checked> Cronômetro ao responder na tela</label>
 <button onclick="gerarSimulado()">Gerar Simulado</button>
 <div id="progSimulado" class="progresso hide"><div></div></div>
-<p id="msgSimulado"></p>
+<p id="msgSimulado"></p><div id="retomadaSimulado"></div>
 <div id="simuladoArea" class="hide">
 <p id="cronometro"></p><p id="simuladoTitulo"></p>
 <div id="simuladoQuestoes"></div>
@@ -170,7 +170,7 @@ renderTemas();
 $("regraCreditoSimulado").innerHTML=papel==="master"
 ?"<b>Crédito:</b> Master gera simulados ilimitados, sem gastar crédito."
 :"<b>Crédito:</b> sócio gasta <b>1 crédito por simulado</b> (qualquer quantidade de questões). Sócio vitalício: ilimitado.";
-await saldo();if(papel==="master")listarSocios();listarSalvas();}
+await saldo();if(papel==="master")listarSocios();listarSalvas();carregarProgressos();}
 async function saldo(){try{const d=await api({acao:"meu-saldo",token});
 $("saldo").textContent=(papel==="master"||d.socio?.vitalicio)?"∞":(d.socio?.creditos??0);}catch(e){}}
 async function listarSocios(){const d=await api({acao:"gestao",op:"listar",token});
@@ -186,6 +186,69 @@ await api({acao:"gestao",op:"editar",token,usuario:u,creditos:c});listarSocios()
 async function alternar(u,ativo){await api({acao:"gestao",op:"editar",token,usuario:u,ativo});listarSocios();}
 async function excluirSocio(u){if(!confirm("Excluir "+u+"?"))return;
 await api({acao:"gestao",op:"excluir",token,usuario:u});listarSocios();}
+
+// --- v7: limpeza do edital, progresso com retomada e registro da IA ---
+function normTxt(s){return String(s||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/\s+/g," ").trim();}
+function limparTextoEdital(bruto){
+ const original=String(bruto||"");
+ let texto=original.replace(/\r/g,"\n").replace(/[ \t]+/g," ").replace(/\n{3,}/g,"\n\n").trim();
+ const linhas=texto.split("\n").map(l=>l.trim()).filter(Boolean);
+ const contagem={};linhas.forEach(l=>{const k=normTxt(l).replace(/\d+/g,"#");if(k.length>=12&&k.length<=200)contagem[k]=(contagem[k]||0)+1;});
+ const importante=/(conteudo programatico|programa de prova|disciplina|conhecimentos|materia|cargo|funcao|vagas|remuneracao|vencimento|escolaridade|requisito|banca|organizadora|prova objetiva|questoes|redacao|certo.*errado|multipla escolha|anexo.*(conteudo|programa|disciplina|cargo)|atribuicoes)/;
+ const ruido=/(cronograma|calendario|inscric|taxa de inscric|isencao|recurso|documentacao|endereco|local de prova|pontuacao.*titulo|prova de titulo|classificacao final|homologacao|convocacao|nomeacao|posse|exame medico|teste fisico|investigacao social|formulario|modelo de|declaracao|requerimento)/;
+ const vistas=new Set(),semRep=[];
+ for(const l of linhas){const k=normTxt(l).replace(/\d+/g,"#");
+  if((contagem[k]||0)>=3&&!importante.test(k))continue;
+  if(k.length>=80&&vistas.has(k))continue;
+  vistas.add(k);semRep.push(l);}
+ texto=semRep.join("\n");
+ if(texto.length>25000){
+  const blocos=[];let atual="";
+  for(const l of texto.split("\n")){
+   if((atual+"\n"+l).length>1400&&atual){blocos.push(atual);atual=l;}
+   else atual=atual?atual+"\n"+l:l;}
+  if(atual)blocos.push(atual);
+  const mantidos=[];let total=0;
+  blocos.forEach((b,i)=>{const k=normTxt(b),imp=importante.test(k),rui=ruido.test(k);
+   const datas=(b.match(/\d{1,2}\/\d{1,2}\/\d{2,4}/g)||[]).length;
+   if(i<4||imp||(!rui&&datas<6)){if(total+b.length<=75000||imp){mantidos.push(b);total+=b.length;}}});
+  if(mantidos.join("\n").length>=2000)texto=mantidos.join("\n");}
+ texto=texto.slice(0,90000);
+ return {texto,caracteresOriginais:original.length,caracteresFinais:texto.length,
+  reducaoPercentual:original.length?Math.max(0,Math.round((1-texto.length/original.length)*100)):0};}
+function novoIdGeracao(p){return p+"-"+Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,10);}
+let jobApostila=null,jobSimulado=null;
+function salvarJobLocal(tipo,job){try{if(job)localStorage.setItem("em_progresso_"+tipo,JSON.stringify(job));
+ else localStorage.removeItem("em_progresso_"+tipo);}catch(e){}}
+function lerJobLocal(tipo){try{const j=JSON.parse(localStorage.getItem("em_progresso_"+tipo)||"null");
+ return j&&j.id?j:null;}catch(e){return null;}}
+async function salvarJob(tipo,job){salvarJobLocal(tipo,job);
+ try{await api({acao:"salvar-progresso",token,id:job.id,tipo,dados:job});}catch(e){/* local já guardou */}}
+async function apagarJob(tipo,job){salvarJobLocal(tipo,null);
+ if(job&&job.id){try{await api({acao:"excluir-progresso",token,id:job.id});}catch(e){}}}
+function bannerRetomada(){
+ const a=jobApostila,s=jobSimulado;
+ $("retomadaApostila").innerHTML=a?`<div class="card" style="border-color:#d97706">
+ <b>Geração interrompida salva.</b> Apostila de ${esc(a.cargo.nome)}: ${a.capitulos.length}/${a.cargo.disciplinas.length} capítulos prontos. Nada foi perdido e o crédito não será cobrado de novo.<br>
+ <button onclick="retomarApostila()">Retomar de onde parou</button>
+ <button class="sec" onclick="descartarApostila()">Descartar progresso</button></div>`:"";
+ $("retomadaSimulado").innerHTML=s?`<div class="card" style="border-color:#d97706">
+ <b>Simulado interrompido salvo.</b> ${s.questoes.length}/${s.total} questões prontas. Nada foi perdido e o crédito não será cobrado de novo.<br>
+ <button onclick="retomarSimulado()">Retomar de onde parou</button>
+ <button class="sec" onclick="descartarSimulado()">Descartar progresso</button></div>`:"";}
+async function carregarProgressos(){
+ jobApostila=lerJobLocal("apostila");jobSimulado=lerJobLocal("simulado");
+ try{const d=await api({acao:"listar-progressos",token});
+  (d.progressos||[]).forEach(p=>{const dados=p.dados||{};
+   if(p.tipo==="apostila"&&dados.id&&(!jobApostila||(dados.atualizadoEm||0)>=(jobApostila.atualizadoEm||0)))jobApostila=dados;
+   if(p.tipo==="simulado"&&dados.id&&(!jobSimulado||(dados.atualizadoEm||0)>=(jobSimulado.atualizadoEm||0)))jobSimulado=dados;});
+ }catch(e){}
+ bannerRetomada();}
+async function descartarApostila(){const j=jobApostila;jobApostila=null;bannerRetomada();await apagarJob("apostila",j);}
+async function descartarSimulado(){const j=jobSimulado;jobSimulado=null;bannerRetomada();await apagarJob("simulado",j);}
+function rotuloIA(x){if(!x)return "";if(x.cache)return x.iaOriginal?("Cache · gerado originalmente por "+x.iaOriginal):"Cache · bloco reaproveitado";
+ return x.ia||x.modelo||"";}
+
 let pdfJsPromise=null;
 function carregarPdfJs(){if(window.pdfjsLib)return Promise.resolve();
 if(!pdfJsPromise)pdfJsPromise=new Promise((ok,erro)=>{const sc=document.createElement("script");
@@ -200,27 +263,56 @@ const pdf=await pdfjsLib.getDocument({data:buf}).promise;let texto="";
 for(let i=1;i<=pdf.numPages;i++){const p=await pdf.getPage(i);const c=await p.getTextContent();
 texto+=c.items.map(x=>x.str).join(" ")+"\n";}return texto;}
 async function analisar(){try{$("msgAnalise").textContent="Lendo o edital e identificando cargos e matérias...";
-let texto=$("textoEdital").value.trim();const f=$("arquivo").files[0];if(f)texto=await lerArquivo(f);
-const d=await api({acao:"analisar-edital",token,texto});analise=d.analise;
-$("msgAnalise").innerHTML='<span class="ok">Banca: '+esc(analise.banca)+" | "+esc(analise.concurso)+"</span>";
+let textoBruto=$("textoEdital").value.trim();const f=$("arquivo").files[0];if(f)textoBruto=await lerArquivo(f);
+const limpeza=limparTextoEdital(textoBruto);
+if(limpeza.reducaoPercentual>0)$("msgAnalise").textContent="Edital limpo: removidos cronogramas, repetições e ruídos ("+limpeza.reducaoPercentual+"% menor), mantendo cargos, banca e conteúdo programático. Analisando...";
+const d=await api({acao:"analisar-edital",token,texto:limpeza.texto});analise=d.analise;
+$("msgAnalise").innerHTML='<span class="ok">Banca: '+esc(analise.banca)+" | "+esc(analise.concurso)+"</span>"+
+(d.ia?'<br><small>Análise feita por: '+esc(d.ia)+"</small>":"")+
+(limpeza.reducaoPercentual>0?'<br><small>Limpeza do edital: '+limpeza.caracteresOriginais.toLocaleString("pt-BR")+" → "+limpeza.caracteresFinais.toLocaleString("pt-BR")+" caracteres (-"+limpeza.reducaoPercentual+"%).</small>":"");
 $("cargos").innerHTML=analise.cargos.map((c,i)=>`<div class="card"><b>${esc(c.nome)}</b><br>
 Matérias conforme o edital: ${esc((c.disciplinas||[]).map(x=>x.nome).join(", "))}<br>
 <button onclick="gerar(${i})">Gerar apostila deste cargo</button>
 <button class="sec" onclick="simuladoDoCargo(${i})">Gerar simulado deste cargo</button></div>`).join("")+
 '<button onclick="gerarTodos()">Gerar apostilas de todos os cargos</button>';
 }catch(e){$("msgAnalise").innerHTML='<span class="erro">'+e.message+"</span>";}}
-async function gerar(i){const cargo=analise.cargos[i];const capitulos=[];let primeiro=true;let feitos=0;
-progresso("progApostila",0,cargo.disciplinas.length);
-for(const disc of cargo.disciplinas){$("msgAnalise").textContent="Gerando capítulo "+(feitos+1)+"/"+cargo.disciplinas.length+": "+disc.nome+"...";
-const d=await api({acao:"capitulo",token,concurso:analise.concurso,cargo:cargo.nome,banca:analise.banca,
-nivel:cargo.nivel||analise.nivel||"",area:analise.area||"",tipo:analise.tipo||"",
-disciplina:disc,cobrarCredito:primeiro});primeiro=false;feitos++;
-progresso("progApostila",feitos,cargo.disciplinas.length);
-capitulos.push({disciplina:disc.nome,grupo:disc.grupo,capitulo:d.capitulo});}
-apostilaAtual={concurso:analise.concurso,cargo:cargo.nome,banca:analise.banca,tema:temaAtual,capitulos};
-await api({acao:"salvar-apostila",token,concurso:analise.concurso,cargo:cargo.nome,banca:analise.banca,conteudo:apostilaAtual});
-await saldo();listarSalvas();mostrar();
-$("msgAnalise").innerHTML='<span class="ok">Apostila completa gerada e salva.</span>';}
+async function gerar(i){
+ const cargo=analise.cargos[i];
+ jobApostila={id:novoIdGeracao("apostila"),tipo:"apostila",atualizadoEm:Date.now(),
+  analise:{concurso:analise.concurso,banca:analise.banca,nivel:analise.nivel||"",area:analise.area||"",tipo:analise.tipo||""},
+  cargo,capitulos:[],proximo:0,tema:temaAtual};
+ await salvarJob("apostila",jobApostila);bannerRetomada();
+ return executarApostila();}
+async function retomarApostila(){if(!jobApostila)return;bannerRetomada();return executarApostila();}
+async function executarApostila(){
+ const job=jobApostila,cargo=job.cargo,an=job.analise;
+ try{
+  progresso("progApostila",job.capitulos.length,cargo.disciplinas.length);
+  for(let idx=job.proximo;idx<cargo.disciplinas.length;idx++){
+   const disc=cargo.disciplinas[idx];
+   $("msgAnalise").textContent="Gerando capítulo "+(idx+1)+"/"+cargo.disciplinas.length+": "+disc.nome+"...";
+   const d=await api({acao:"capitulo",token,concurso:an.concurso,cargo:cargo.nome,banca:an.banca,
+    nivel:cargo.nivel||an.nivel||"",area:an.area||"",tipo:an.tipo||"",
+    disciplina:disc,cobrarCredito:true,chaveCredito:job.id,geracaoId:job.id});
+   if(!job.capitulos.some(c=>c.indice===idx))
+    job.capitulos.push({indice:idx,disciplina:disc.nome,grupo:disc.grupo,capitulo:d.capitulo,
+     ia:d.ia||"",iaOriginal:d.iaOriginal||"",cache:!!d.cache,modelo:d.modelo||""});
+   job.capitulos.sort((a,b)=>a.indice-b.indice);
+   job.proximo=idx+1;job.atualizadoEm=Date.now();
+   await salvarJob("apostila",job);
+   progresso("progApostila",job.capitulos.length,cargo.disciplinas.length);}
+  apostilaAtual={concurso:an.concurso,cargo:cargo.nome,banca:an.banca,tema:job.tema||temaAtual,
+   capitulos:job.capitulos.map(({indice,...resto})=>resto)};
+  await api({acao:"salvar-apostila",token,concurso:an.concurso,cargo:cargo.nome,banca:an.banca,conteudo:apostilaAtual});
+  const feito=job;jobApostila=null;bannerRetomada();await apagarJob("apostila",feito);
+  await saldo();listarSalvas();mostrar();
+  $("msgAnalise").innerHTML='<span class="ok">Apostila completa gerada e salva.</span>';
+ }catch(e){
+  if(jobApostila){jobApostila.atualizadoEm=Date.now();await salvarJob("apostila",jobApostila);}
+  bannerRetomada();await saldo();
+  $("msgAnalise").innerHTML='<span class="erro">Parou no capítulo '+(job.proximo+1)+' de '+cargo.disciplinas.length+": "+esc(e.message)+
+  '</span><br>Os '+job.capitulos.length+' capítulos prontos foram salvos. Toque em <b>Retomar de onde parou</b> para continuar sem perder progresso e sem cobrar crédito de novo.';
+ }}
 async function gerarTodos(){for(let i=0;i<analise.cargos.length;i++)await gerar(i);}
 async function listarSalvas(){try{const d=await api({acao:"listar-apostilas",token});
 $("salvas").innerHTML=d.apostilas.length?d.apostilas.map(a=>
@@ -269,7 +361,8 @@ if(cap.lembrar)h+=`<p><b>Para lembrar na prova:</b> ${esc(cap.lembrar)}</p>`;
 if(cap.uma)h+=`<p><b>Resumo rápido:</b> ${esc(cap.uma)}</p>`;
 if((cap.questoes||[]).length){h+=`<h3 style="color:${t.primaria}">Questões Comentadas — treino do capítulo</h3>`;
 (cap.questoes||[]).forEach((q,j)=>{h+=`<p><b>Q${j+1}.</b> ${esc(q[0])}<br>`+q[1].map((alt,k)=>"ABCDE"[k]+") "+esc(alt)).join("<br>")+"</p>";});
-h+="<h4>Gabarito comentado</h4>"+(cap.questoes||[]).map((q,j)=>`<p>Q${j+1}: <b>${"ABCDE"[q[2]]}</b> — ${esc(q[3])}</p>`).join("");}});
+h+="<h4>Gabarito comentado</h4>"+(cap.questoes||[]).map((q,j)=>`<p>Q${j+1}: <b>${"ABCDE"[q[2]]}</b> — ${esc(q[3])}</p>`).join("");}
+if(rotuloIA(c))h+=`<p style="font-size:10px;color:#777;text-align:right;margin-top:18px;border-top:1px solid #ddd;padding-top:6px">Bloco gerado por: ${esc(rotuloIA(c))}</p>`;});
 h+=`<h2 style="color:${t.primaria};border-bottom:3px solid ${t.secundaria}">Checklist da véspera e do dia da prova</h2>
 <p>Documento, caneta preta transparente, local e horário conferidos, revisão leve e sono em dia.</p>
 <p style="font-size:11px">Gera apostila de qualquer concurso e cargo, com a banca identificada do edital: Neilton Brito da Silva — Todos os direitos reservados</p>`;
@@ -294,30 +387,54 @@ function disciplinasDoSimulado(){const linhas=$("simDisciplinas").value.split("\
 if(linhas.length)return linhas.map(l=>{const [nome,...resto]=l.split(":");
 return {nome:nome.trim(),topicos:resto.join(":").split(",").map(x=>x.trim()).filter(Boolean)};});
 return simDisciplinasEstruturadas||[];}
-async function gerarSimulado(){try{
-const total=$("simQtd").value==="custom"?parseInt($("simQtdCustom").value):parseInt($("simQtd").value);
-if(!(total>=1&&total<=200))throw new Error("Escolha de 1 a 200 questões.");
-const disciplinas=disciplinasDoSimulado();
-if(!disciplinas.length)throw new Error("Informe as matérias ou analise um edital e use Gerar simulado deste cargo.");
-const questoes=[];let formato=$("simFormato").value;
-progresso("progSimulado",0,total);
-for(let inicio=0;inicio<total;inicio+=10){
-$("msgSimulado").textContent="Gerando questões "+(inicio+1)+" a "+Math.min(inicio+10,total)+" de "+total+" (em lotes, sem travar)...";
-const d=await api({acao:"simulado-lote",token,concurso:$("simConcurso").value,cargo:$("simCargo").value,
-banca:$("simBanca").value,nivel:analise?.nivel||"",area:analise?.area||"",tipo:analise?.tipo||"",
-disciplinas,quantidadeTotal:total,inicio,quantidadeLote:Math.min(10,total-inicio),
-formato,cobrarCredito:inicio===0,evitar:questoes.map(q=>q.enunciado.slice(0,120))});
-formato=d.formato;questoes.push(...d.questoes);
-progresso("progSimulado",questoes.length,total);}
-simuladoAtual={concurso:$("simConcurso").value,cargo:$("simCargo").value,banca:$("simBanca").value,
-formato,tema:temaAtual,questoes};
-await saldo();mostrarSimulado();
-$("msgSimulado").innerHTML='<span class="ok">Simulado gerado com '+questoes.length+' questões. Boa prova!</span>';
-}catch(e){$("msgSimulado").innerHTML='<span class="erro">'+esc(e.message)+"</span>";}}
+async function gerarSimulado(){
+ const total=$("simQtd").value==="custom"?parseInt($("simQtdCustom").value):parseInt($("simQtd").value);
+ if(!(total>=1&&total<=200)){$("msgSimulado").innerHTML='<span class="erro">Escolha de 1 a 200 questões.</span>';return;}
+ const disciplinas=disciplinasDoSimulado();
+ if(!disciplinas.length){$("msgSimulado").innerHTML='<span class="erro">Informe as matérias ou analise um edital e use Gerar simulado deste cargo.</span>';return;}
+ jobSimulado={id:novoIdGeracao("simulado"),tipo:"simulado",atualizadoEm:Date.now(),total,disciplinas,
+  concurso:$("simConcurso").value,cargo:$("simCargo").value,banca:$("simBanca").value,
+  nivel:analise?.nivel||"",area:analise?.area||"",tipoSel:analise?.tipo||"",
+  formato:$("simFormato").value,tema:temaAtual,questoes:[],proximo:0};
+ await salvarJob("simulado",jobSimulado);bannerRetomada();
+ return executarSimulado();}
+async function retomarSimulado(){if(!jobSimulado)return;bannerRetomada();return executarSimulado();}
+async function executarSimulado(){
+ const job=jobSimulado;
+ try{
+  progresso("progSimulado",job.questoes.length,job.total);
+  for(let inicio=job.proximo;inicio<job.total;inicio+=10){
+   $("msgSimulado").textContent="Gerando questões "+(inicio+1)+" a "+Math.min(inicio+10,job.total)+" de "+job.total+" (em lotes, sem travar)...";
+   const d=await api({acao:"simulado-lote",token,concurso:job.concurso,cargo:job.cargo,
+    banca:job.banca,nivel:job.nivel||"",area:job.area||"",tipo:job.tipoSel||"",
+    disciplinas:job.disciplinas,quantidadeTotal:job.total,inicio,quantidadeLote:Math.min(10,job.total-inicio),
+    formato:job.formato,cobrarCredito:true,chaveCredito:job.id,geracaoId:job.id,
+    evitar:job.questoes.map(q=>q.enunciado.slice(0,120))});
+   job.formato=d.formato;
+   const vistas=new Set(job.questoes.map(q=>normTxt(q.enunciado)));
+   (d.questoes||[]).forEach(q=>{if(!vistas.has(normTxt(q.enunciado))){
+    job.questoes.push({...q,ia:d.ia||"",modelo:d.modelo||"",lote:inicio});vistas.add(normTxt(q.enunciado));}});
+   job.proximo=Math.min(inicio+10,job.total);job.atualizadoEm=Date.now();
+   await salvarJob("simulado",job);
+   progresso("progSimulado",job.questoes.length,job.total);}
+  simuladoAtual={concurso:job.concurso,cargo:job.cargo,banca:job.banca,
+   formato:job.formato,tema:job.tema||temaAtual,questoes:job.questoes};
+  const feito=job;jobSimulado=null;bannerRetomada();await apagarJob("simulado",feito);
+  await saldo();mostrarSimulado();
+  $("msgSimulado").innerHTML='<span class="ok">Simulado gerado com '+simuladoAtual.questoes.length+' questões. Boa prova!</span>';
+ }catch(e){
+  if(jobSimulado){jobSimulado.atualizadoEm=Date.now();await salvarJob("simulado",jobSimulado);}
+  bannerRetomada();await saldo();
+  $("msgSimulado").innerHTML='<span class="erro">Parou com '+job.questoes.length+' de '+job.total+" questões: "+esc(e.message)+
+  '</span><br>As questões prontas foram salvas. Toque em <b>Retomar de onde parou</b> para continuar sem duplicar e sem cobrar crédito de novo.';
+ }}
+function resumoIAQuestoes(qs){const cont={};(qs||[]).forEach(q=>{const k=q.ia||"IA da fila";cont[k]=(cont[k]||0)+1;});
+ return Object.entries(cont).map(([k,v])=>k+" ("+v+")").join(" · ");}
 function letras(q){return q.alternativas.length===2?["C","E"]:["A","B","C","D","E"];}
 function mostrarSimulado(){$("simuladoArea").classList.remove("hide");
 $("simuladoTitulo").innerHTML="<b>"+esc(simuladoAtual.cargo)+"</b> — "+esc(simuladoAtual.concurso)+
-" | Banca: "+esc(simuladoAtual.banca)+" | "+simuladoAtual.questoes.length+" questões";
+" | Banca: "+esc(simuladoAtual.banca)+" | "+simuladoAtual.questoes.length+" questões"+
+"<br><small>Questões geradas por: "+esc(resumoIAQuestoes(simuladoAtual.questoes))+"</small>";
 $("resultadoSimulado").textContent="";$("gabaritoSimulado").innerHTML="";
 $("simuladoQuestoes").innerHTML=simuladoAtual.questoes.map((q,i)=>`<div class="questao" id="sq${i}">
 <p><b>${i+1}.</b> ${q.disciplina?"<small>"+esc(q.disciplina)+(q.assunto?" · "+esc(q.assunto):"")+"</small><br>":""}${esc(q.enunciado)}</p>`+
@@ -348,6 +465,7 @@ let h=`<div style="background:${t.primaria};color:#fff;padding:26px;border-radiu
 <p><b>Instruções:</b> marque uma única alternativa por questão na folha de respostas. Confira o estilo da banca e administre o tempo como no dia da prova.</p>`;
 qs.forEach((q,i)=>{h+=`<div style="margin:16px 0;page-break-inside:avoid"><p><b>${i+1}.</b> ${q.disciplina?"<small>"+esc(q.disciplina)+"</small><br>":""}${esc(q.enunciado)}</p>`+
 q.alternativas.map((a,k)=>`<p style="margin:4px 0 4px 18px"><b>${letras(q)[k]})</b> ${esc(a)}</p>`).join("")+"</div>";});
+h+=`<p style="font-size:10px;color:#777;text-align:right">Questões geradas por: ${esc(resumoIAQuestoes(qs))}</p>`;
 h+=`<div style="page-break-before:always"></div><h2 style="color:${t.primaria};border-bottom:3px solid ${t.secundaria}">Folha de respostas</h2>
 <table style="width:100%;border-collapse:collapse">`+
 qs.map((q,i)=>`<tr><td style="border:1px solid #999;padding:6px;width:60px"><b>${i+1}</b></td>`+
