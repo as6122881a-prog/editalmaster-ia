@@ -451,6 +451,12 @@ async function descartarApostila(){const j=jobApostila;jobApostila=null;bannerRe
 async function descartarSimulado(){const j=jobSimulado;jobSimulado=null;bannerRetomada();await apagarJob("simulado",j);}
 function rotuloIA(x){if(!x)return "";if(x.cache)return x.iaOriginal?("Cache · gerado originalmente por "+x.iaOriginal):"Cache · bloco reaproveitado";
  return x.ia||x.modelo||"";}
+function rotuloIADetalhado(ia,modelo,cache,iaOriginal){
+ const base=cache?(iaOriginal||ia||"Cache"):(ia||"");
+ if(!base)return "";
+ const mod=String(modelo||"").replace(/^Cache \(gerado originalmente por /,"").replace(/\)$/,"");
+ const detalhe=mod&&normTxt(mod)!==normTxt(base)?" · "+mod:"";
+ return (cache?"Cache · gerado originalmente por ":"Gerado por: ")+base+detalhe;}
 
 
 // --- v9: prioridade de estudo, histórico do já gerado, questões rápidas ---
@@ -620,7 +626,7 @@ if(analise.pendenteDisciplinas&&Array.isArray(analise.cargos)){
    try{const dc=await api({acao:"analisar-cargo",token,texto:limpeza.texto,
      concurso:analise.concurso,banca:analise.banca,cargoInfo:cargo,
      nomesCargos:analise.cargos.map(c=>c.nome)});
-    analise.cargos[i]={...cargo,...dc.cargo};ultimoErro=null;break;}
+    analise.cargos[i]={...cargo,...dc.cargo,iaAnalise:dc.ia||"",modeloAnalise:dc.modelo||""};ultimoErro=null;break;}
    catch(e){ultimoErro=e;
     if(tent<2&&(ehLimiteIA(e)||e.status===502||!e.status)){
      $("msgAnalise").textContent="IA ocupada no cargo "+cargo.nome+". Aguardando alguns segundos e tentando de novo ("+(tent+2)+"/3)...";
@@ -633,7 +639,7 @@ if(analise.pendenteDisciplinas&&Array.isArray(analise.cargos)){
 cargosAbertos=new Set();
 $("msgAnalise").innerHTML='<span class="ok">Banca: '+esc(analise.banca)+" | "+esc(analise.concurso)+"</span>"+
 '<br><small>'+analise.cargos.length+' cargo(s) identificado(s) com as matérias de cada um.</small>'+
-(d.ia?'<br><small>Análise feita por: '+esc(d.ia)+"</small>":"")+
+(d.ia?'<br><small>Análise orquestrada multi-IA · etapa inicial: '+esc(d.ia)+' · matérias cargo a cargo em rotação entre as IAs, com auditoria do inventário do edital.</small>':"")+
 (analise.temMateriasSugeridas?'<br><small>✨ Este edital não traz grade de matérias explícita em um ou mais cargos: as matérias foram sugeridas pela IA com base no cargo e nas atribuições. Você pode gerar apostilas, questões rápidas e simulados normalmente.</small>':"")+
 (limpeza.reducaoPercentual>0?"<br><small>Limpeza do edital: "+limpeza.caracteresOriginais.toLocaleString("pt-BR")+" para "+limpeza.caracteresFinais.toLocaleString("pt-BR")+" caracteres, preservando o conteúdo programático.</small>":"");
 renderCargos();carregarHistorico();salvarEstadoConta();
@@ -671,21 +677,24 @@ async function executarApostila(){
    let d=null;
    if(job.parcial&&job.parcial.indice===idx&&job.parcial.capitulo){
     $("msgAnalise").textContent="Retomando capítulo "+(idx+1)+"/"+cargo.disciplinas.length+": "+disc.nome+" (questões)...";
-    d=await chamarParte("questoes",{capituloParcial:job.parcial.capitulo});
+    d=await chamarParte("questoes",{capituloParcial:job.parcial.capitulo,iaTeoria:job.parcial.ia||"",modeloTeoria:job.parcial.modelo||""});
+    d.iaTeoria=job.parcial.ia||d.iaTeoria||"";d.modeloTeoria=job.parcial.modelo||d.modeloTeoria||"";
    }else{
     $("msgAnalise").textContent="Gerando capítulo "+(idx+1)+"/"+cargo.disciplinas.length+": "+disc.nome+" (teoria)...";
     const dt=await chamarParte("teoria");
     if(dt.cache||(dt.capitulo&&Array.isArray(dt.capitulo.questoes)&&dt.capitulo.questoes.length>=5)){d=dt;}
     else{
-     job.parcial={indice:idx,capitulo:dt.capitulo,ia:dt.ia||"",modelo:dt.modelo||""};
+     job.parcial={indice:idx,capitulo:dt.capitulo,ia:dt.iaTeoria||dt.ia||"",modelo:dt.modeloTeoria||dt.modelo||""};
      job.atualizadoEm=Date.now();await salvarJob("apostila",job);
      $("msgAnalise").textContent="Gerando capítulo "+(idx+1)+"/"+cargo.disciplinas.length+": "+disc.nome+" (questões comentadas)...";
-     d=await chamarParte("questoes",{capituloParcial:dt.capitulo});
-     if(!d.ia&&dt.ia)d.ia=dt.ia;}}
+     d=await chamarParte("questoes",{capituloParcial:dt.capitulo,iaTeoria:dt.iaTeoria||dt.ia||"",modeloTeoria:dt.modeloTeoria||dt.modelo||""});
+     d.iaTeoria=dt.iaTeoria||dt.ia||"";d.modeloTeoria=dt.modeloTeoria||dt.modelo||"";}}
    job.parcial=null;
    if(!job.capitulos.some(c=>c.indice===idx))
     job.capitulos.push({indice:idx,disciplina:disc.nome,grupo:disc.grupo,capitulo:normalizarCapituloCliente(d.capitulo),
-     ia:d.ia||"",iaOriginal:d.iaOriginal||"",cache:!!d.cache,modelo:d.modelo||""});
+     ia:d.ia||"",iaOriginal:d.iaOriginal||"",cache:!!d.cache,modelo:d.modelo||"",
+     iaTeoria:d.iaTeoria||d.iaOriginal||d.ia||"",modeloTeoria:d.modeloTeoria||d.modelo||"",
+     iaQuestoes:d.iaQuestoes||d.iaOriginal||d.ia||"",modeloQuestoes:d.modeloQuestoes||d.modelo||""});
    job.capitulos.sort((a,b)=>a.indice-b.indice);
    job.proximo=idx+1;job.atualizadoEm=Date.now();
    await salvarJob("apostila",job);
@@ -849,9 +858,12 @@ a.capitulos.forEach((c,idx)=>{const cap=normalizarCapituloCliente(c.capitulo||{}
 const meta=(a.disciplinas||[]).find(d=>normTxt(d.nome)===normTxt(c.disciplina))||{};
 const seloCap=meta.seloPrioridade||(normTxt(meta.prioridade).startsWith("alta")||normTxt(c.grupo).startsWith("espec")?"PRIORIDADE ALTA":"PRIORIDADE MÉDIA");
 h+=`<h2 style="color:#fff;background:${t.primaria};padding:12px 16px;border-radius:8px;border-bottom:5px solid ${t.secundaria}">${idx+1}. ${esc(c.disciplina)} <small>· ${esc(seloCap)}</small></h2>`;
+const iaTeoriaCap=rotuloIADetalhado(c.iaTeoria||c.ia,c.modeloTeoria||c.modelo,c.cache,c.iaOriginal);
+const iaQuestoesCap=rotuloIADetalhado(c.iaQuestoes||c.ia,c.modeloQuestoes||c.modelo,c.cache,c.iaOriginal);
+if(iaTeoriaCap)h+=`<p style="font-size:11px;color:#555;margin:4px 0 10px">Matéria ${esc(iaTeoriaCap.charAt(0).toLowerCase()+iaTeoriaCap.slice(1))}${iaQuestoesCap&&iaQuestoesCap!==iaTeoriaCap?" · Questões "+esc(iaQuestoesCap.charAt(0).toLowerCase()+iaQuestoesCap.slice(1)):""}</p>`;
 if(meta.motivoPrioridade)h+=`<p><small><b>${esc(seloCap)}:</b> ${esc(meta.motivoPrioridade)}${meta.pesoEdital?" Peso no edital: "+esc(meta.pesoEdital)+".":""}</small></p>`;
 (cap.teoria||[]).forEach(p=>h+=`<p>${esc(p)}</p>`);
-(cap.topicos||[]).forEach((tp,j)=>h+=`<h3 style="color:${t.primaria}">${idx+1}.${j+1} ${esc(tp[0])}</h3><p>${esc(tp[1])}</p>`);
+(cap.topicos||[]).forEach((tp,j)=>h+=`<h3 style="color:${t.primaria}">${idx+1}.${j+1} ${esc(tp[0])}</h3>${iaTeoriaCap?`<p style="font-size:10.5px;color:#666;margin:2px 0 6px">Tópico ${esc(iaTeoriaCap.charAt(0).toLowerCase()+iaTeoriaCap.slice(1))}</p>`:""}<p>${esc(tp[1])}</p>`);
 h+=box("⚠ Atenção",esc(cap.atencao),"#fff8e1","#d97706");
 h+=box("Letra de Lei / Decore",esc(cap.lei),t.destaque,t.secundaria);
 h+=box("Alerta de atualização legislativa",esc(cap.alertaAtualizacao),"#fdecec","#c0392b");
@@ -868,7 +880,7 @@ if((cap.revisaoRapida||[]).length)h+=`<h3 style="color:${t.primaria}">Resumo de 
 cap.revisaoRapida.map(r=>`<li><b>${esc(r[0])}:</b> ${esc(r[1])}</li>`).join("")+"</ul>";
 if(cap.uma)h+=`<p><b>Resumo em uma linha:</b> ${esc(cap.uma)}</p>`;
 if((cap.questoes||[]).length){h+=`<h3 style="color:${t.primaria}">Questões Comentadas — treino do capítulo</h3>`;
-(cap.questoes||[]).forEach((q,j)=>{h+=`<p><b>Q${idx+1}.${j+1}.</b> ${esc(q[0])}<br>`+q[1].map((alt,k)=>"ABCDE"[k]+") "+esc(alt)).join("<br>")+"</p>";});
+(cap.questoes||[]).forEach((q,j)=>{h+=`<p><b>Q${idx+1}.${j+1}.</b> ${iaQuestoesCap?`<small style="color:#666">(${esc(iaQuestoesCap)})</small><br>`:""}${esc(q[0])}<br>`+q[1].map((alt,k)=>"ABCDE"[k]+") "+esc(alt)).join("<br>")+"</p>";});
 h+="<h4>Gabarito comentado do capítulo "+(idx+1)+"</h4>"+(cap.questoes||[]).map((q,j)=>`<p>Q${idx+1}.${j+1}: <b>${"ABCDE"[q[2]]}</b> — ${esc(q[3])}</p>`).join("");}
 });
 h+=`<h2 style="color:${t.primaria};border-bottom:3px solid ${t.secundaria}">Checklist da véspera e do dia da prova</h2>
@@ -962,7 +974,7 @@ $("simuladoTitulo").innerHTML=(simuladoAtual.modo==="rapido"?"<b>Questões rápi
 "<br><small>Questões geradas por: "+esc(resumoIAQuestoes(simuladoAtual.questoes))+"</small>";
 $("resultadoSimulado").textContent="";$("gabaritoSimulado").innerHTML="";
 $("simuladoQuestoes").innerHTML=simuladoAtual.questoes.map((q,i)=>`<div class="questao" id="sq${i}">
-<p><b>${i+1}.</b> ${q.disciplina?"<small>"+esc(q.disciplina)+(q.assunto?" · "+esc(q.assunto):"")+"</small><br>":""}${esc(q.enunciado)}</p>`+
+<p><b>${i+1}.</b> ${q.disciplina?"<small>"+esc(q.disciplina)+(q.assunto?" · "+esc(q.assunto):"")+"</small><br>":""}${q.ia?"<small>"+esc(rotuloIADetalhado(q.ia,q.modelo))+"</small><br>":""}${esc(q.enunciado)}</p>`+
 q.alternativas.map((a,k)=>`<label id="sq${i}a${k}"><input type="radio" name="sq${i}" value="${k}"> <b>${letras(q)[k]})</b> ${esc(a)}</label>`).join("")+"</div>").join("");
 segundosSim=0;clearInterval(timerSim);$("cronometro").textContent="";
 if($("simCronometro").checked){const marca=()=>{const m=String(Math.floor(segundosSim/60)).padStart(2,"0"),
@@ -979,7 +991,7 @@ $("resultadoSimulado").innerHTML="<b>Resultado: "+acertos+"/"+total+" ("+pct+"%)
 ($("simCronometro").checked?" em "+Math.floor(segundosSim/60)+"min"+(segundosSim%60)+"s":"")+
 (pct>=70?" — ritmo de aprovação, continue revisando os erros.":pct>=50?" — bom caminho, revise os comentários das erradas.":" — revise a teoria das matérias com mais erros e refaça outro simulado.");
 $("gabaritoSimulado").innerHTML="<h3>Gabarito comentado</h3>"+simuladoAtual.questoes.map((q,i)=>
-`<p><b>${i+1}. ${letras(q)[q.correta]}</b> — ${esc(q.comentario)}</p>`).join("");}
+`<p><b>${i+1}. ${letras(q)[q.correta]}</b>${q.ia?" <small>("+esc(rotuloIADetalhado(q.ia,q.modelo))+")</small>":""} — ${esc(q.comentario)}</p>`).join("");}
 function htmlSimuladoPdf(comGabarito=true){const t=TEMAS[temaAtual]||TEMAS.azul;const qs=(simuladoAtual.questoes||[]).map(normalizarQuestaoCliente);simuladoAtual.questoes=qs;
 let h=`<div style="background:${t.primaria};color:#fff;padding:26px;border-radius:8px;border-bottom:8px solid ${t.secundaria}">
 <p style="letter-spacing:2px;font-size:11px;margin:0">EDITALMASTER IA · SIMULADO PERSONALIZADO</p>
@@ -988,7 +1000,8 @@ let h=`<div style="background:${t.primaria};color:#fff;padding:26px;border-radiu
 <p style="font-size:11px">Criação: Neilton Brito da Silva — Todos os direitos reservados</p></div>
 <p><b>Nome:</b> ________________________________________ <b>Data:</b> ____/____/________ <b>Início:</b> ______ <b>Término:</b> ______</p>
 <p><b>Instruções:</b> marque uma única alternativa por questão na folha de respostas. Confira o estilo da banca e administre o tempo como no dia da prova.</p>`;
-qs.forEach((q,i)=>{h+=`<div style="margin:16px 0;page-break-inside:avoid"><p><b>${i+1}.</b> ${q.disciplina?"<small>"+esc(q.disciplina)+"</small><br>":""}${esc(q.enunciado)}</p>`+
+h+=`<p style="font-size:11px;color:#555">Questões geradas por: ${esc(resumoIAQuestoes(qs))} · orquestração multi-IA com auditoria de gabarito.</p>`;
+qs.forEach((q,i)=>{h+=`<div style="margin:16px 0;page-break-inside:avoid"><p><b>${i+1}.</b> ${q.disciplina?"<small>"+esc(q.disciplina)+"</small><br>":""}${q.ia?'<small style="color:#666">('+esc(rotuloIADetalhado(q.ia,q.modelo))+')</small><br>':""}${esc(q.enunciado)}</p>`+
 q.alternativas.map((a,k)=>`<p style="margin:4px 0 4px 18px"><b>${letras(q)[k]})</b> ${esc(a)}</p>`).join("")+"</div>";});
 
 h+=`<div style="page-break-before:always"></div><h2 style="color:${t.primaria};border-bottom:3px solid ${t.secundaria}">Folha de respostas</h2>
@@ -996,7 +1009,7 @@ h+=`<div style="page-break-before:always"></div><h2 style="color:${t.primaria};b
 qs.map((q,i)=>`<tr><td style="border:1px solid #999;padding:6px;width:60px"><b>${i+1}</b></td>`+
 q.alternativas.map((a,k)=>`<td style="border:1px solid #999;padding:6px;text-align:center">${letras(q)[k]} ○</td>`).join("")+"</tr>").join("")+"</table>";
 if(comGabarito)h+=`<div style="page-break-before:always"></div><h2 style="color:${t.primaria};border-bottom:3px solid ${t.secundaria}">Gabarito comentado</h2>`+
-qs.map((q,i)=>`<p><b>${i+1}. ${letras(q)[q.correta]}</b> — ${esc(q.comentario)}</p>`).join("");
+qs.map((q,i)=>`<p><b>${i+1}. ${letras(q)[q.correta]}</b>${q.ia?' <small style="color:#666">('+esc(rotuloIADetalhado(q.ia,q.modelo))+')</small>':""} — ${esc(q.comentario)}</p>`).join("");
 h+=`<p style="font-size:11px">Gera apostila de qualquer concurso e cargo, com a banca identificada do edital: Neilton Brito da Silva — Todos os direitos reservados</p>`;
 return h;}
 function baixarPdfSimulado(){if(!simuladoAtual)return;
