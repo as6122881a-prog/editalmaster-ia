@@ -18,6 +18,8 @@ p{overflow-wrap:break-word}
 button{background:#c9a227;color:#111;border:0;border-radius:10px;padding:12px 18px;min-height:48px;font-size:16px;font-weight:700;cursor:pointer;margin:4px;touch-action:manipulation;max-width:100%;white-space:normal}
 button:active{transform:scale(.98)}
 button.sec{background:#26262f;color:#f5eeda;border:1px solid #c9a227}
+button.excluir{background:#3a1414;color:#ffb4b4;border:1px solid #c0392b}
+button:disabled{opacity:.55;cursor:wait}
 input,textarea,select{width:100%;max-width:100%;padding:12px;min-height:48px;border-radius:10px;border:1px solid #555;background:#0f0f14;color:#fff;margin:6px 0;font-size:16px;font-family:inherit}
 textarea{resize:vertical}
 input[type=file]{padding:10px}
@@ -72,7 +74,9 @@ td button{padding:10px 12px;font-size:14px}
 <textarea id="textoEdital" rows="6" placeholder="Ou cole aqui o texto do edital"></textarea>
 <button onclick="analisar()">Analisar edital</button>
 <p id="msgAnalise"></p><div id="cargos"></div></div>
-<div class="card"><h2>Apostilas Salvas</h2><div id="salvas"></div></div>
+<div class="card"><h2>Apostilas Salvas</h2>
+<p>Depois de baixar ou salvar o PDF, você pode excluir a apostila para não sobrecarregar o servidor.</p>
+<p id="msgSalvas"></p><div id="salvas"></div></div>
 <div class="card hide" id="leitura"><h2 id="tituloApostila"></h2>
 <button onclick="baixarPdf()">Baixar PDF da apostila (A4)</button>
 <div id="conteudoApostila"></div></div>
@@ -148,8 +152,18 @@ $("msgAnalise").innerHTML='<span class="ok">Apostila completa gerada e salva.</s
 async function gerarTodos(){for(let i=0;i<analise.cargos.length;i++)await gerar(i);}
 async function listarSalvas(){try{const d=await api({acao:"listar-apostilas",token});
 $("salvas").innerHTML=d.apostilas.length?d.apostilas.map(a=>
-`<p><b>${a.cargo}</b> — ${a.concurso} <button class="sec" onclick="abrirSalva('${a.id}')">Abrir</button></p>`).join("")
+`<p><span><b>${esc(a.cargo)}</b> — ${esc(a.concurso)}${papel==="master"&&a.usuario?"<br><small>Dono: "+esc(a.usuario)+"</small>":""}</span>
+<span><button class="sec" onclick="abrirSalva('${a.id}')">Abrir</button>
+<button class="excluir" onclick="excluirSalva('${a.id}',this)">Excluir</button></span></p>`).join("")
 :"Nenhuma apostila salva ainda.";}catch(e){}}
+async function excluirSalva(id,botao){
+if(!confirm("Excluir esta apostila salva do servidor? Depois de excluir, não tem como recuperar. Baixe o PDF antes se ainda precisar dela."))return;
+try{if(botao){botao.disabled=true;botao.textContent="Excluindo...";}
+await api({acao:"excluir-apostila",token,id});
+$("msgSalvas").innerHTML='<span class="ok">Apostila excluída do servidor.</span>';
+await listarSalvas();}catch(e){
+$("msgSalvas").innerHTML='<span class="erro">'+esc(e.message)+"</span>";
+if(botao){botao.disabled=false;botao.textContent="Excluir";}}}
 async function abrirSalva(id){const d=await api({acao:"abrir-apostila",token,id});
 apostilaAtual=d.apostila.conteudo;mostrar();}
 function esc(s){return String(s||"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));}
