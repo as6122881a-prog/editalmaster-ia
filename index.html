@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- EditalMaster IA v10: didática profunda, gabaritos ricos e fila de IAs inteligente (backend) -->
+<!-- EditalMaster IA v12: isolamento total por conta e limite de IA resiliente -->
 <html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0b0b0f">
@@ -123,7 +123,7 @@ td button{padding:10px 12px;font-size:14px}
 <label><input id="simCronometro" type="checkbox" checked> Cronômetro ao responder na tela</label>
 <button onclick="gerarSimulado()">Gerar Simulado</button>
 <button class="sec" onclick="duplicarConfigSimulado()">Duplicar configuração do último simulado</button>
-<p><small>Duplicar reaproveita banca, estilo, quantidade, concurso e tema do último simulado gerado neste aparelho. Você troca só o cargo ou o tema e gera de novo.</small></p>
+<p><small>Duplicar reaproveita banca, estilo, quantidade, concurso e tema do último simulado gerado nesta conta. Você troca só o cargo ou o tema e gera de novo.</small></p>
 <h3>Questões rápidas por assunto</h3>
 <p>Bloco curto focado em um assunto ou matéria do edital, no estilo da banca, com gabarito comentado. Responda na tela ou baixe o PDF, igual ao simulado.</p>
 <p id="regraCreditoRapidas"><b>Crédito:</b> sócio gasta <b>1 crédito por bloco</b> de questões rápidas (5 ou 10 questões). Master e sócio vitalício: ilimitado. Na retomada, não cobra de novo.</p>
@@ -158,6 +158,17 @@ td button{padding:10px 12px;font-size:14px}
 const SUPABASE_URL="https://sjadsavlzitrobfqvpzi.supabase.co";
 const SUPABASE_KEY="sb_publishable_Mxbce35HDaozeFbVL1Y5bA_exJXSyWS";
 let token=localStorage.getItem("em_token")||"",papel=localStorage.getItem("em_papel")||"";
+// v12: isolamento total por conta. Todo estado de trabalho (edital colado,
+// análise, cargos, progresso/retomada, última configuração e tema) fica numa
+// chave própria da conta autenticada: "master" ou "socio:<usuario>".
+let contaAtual=localStorage.getItem("em_conta")||"";
+function chaveConta(nome){return "em_"+nome+"_"+(contaAtual||"sem-conta");}
+function definirConta(c){contaAtual=c||"";if(contaAtual)localStorage.setItem("em_conta",contaAtual);
+ else localStorage.removeItem("em_conta");}
+// Chaves antigas globais (sem conta) eram a causa do vazamento entre Master e
+// Sócio no mesmo aparelho: são descartadas, nunca adotadas pela próxima conta.
+// O progresso salvo no servidor continua e volta só para o dono.
+["em_progresso_apostila","em_progresso_simulado","em_ultimo_simulado"].forEach(k=>{try{localStorage.removeItem(k);}catch(e){}});
 let analise=null,apostilaAtual=null,simuladoAtual=null,simDisciplinasEstruturadas=null,timerSim=null,segundosSim=0;
 let historicoGeracoes=[],apostilasSalvasCache=[];
 const $=id=>document.getElementById(id);
@@ -167,11 +178,11 @@ const TEMAS={
  vermelho:{nome:"Vermelho / Carreiras Policiais",primaria:"#5b1111",secundaria:"#c0392b",claro:"#fdecec",destaque:"#f9d5d5"},
  roxo:{nome:"Roxo / Tribunais",primaria:"#2e1065",secundaria:"#7c3aed",claro:"#f1eaff",destaque:"#e4d7ff"},
  grafite:{nome:"Grafite Minimalista",primaria:"#1f2937",secundaria:"#6b7280",claro:"#f3f4f6",destaque:"#e5e7eb"}};
-let temaAtual=localStorage.getItem("em_tema")||"azul";if(!TEMAS[temaAtual])temaAtual="azul";
+let temaAtual="azul";
 function renderTemas(){document.querySelectorAll("[data-temas]").forEach(box=>{
 box.innerHTML=Object.entries(TEMAS).map(([k,t])=>`<button type="button" class="tema ${k===temaAtual?"on":""}" onclick="escolherTema('${k}')">
 <span class="amostra" style="background:linear-gradient(90deg,${t.primaria} 55%,${t.secundaria})"></span>${t.nome}</button>`).join("");});}
-function escolherTema(k){temaAtual=k;localStorage.setItem("em_tema",k);renderTemas();
+function escolherTema(k){temaAtual=k;try{localStorage.setItem(chaveConta("tema"),k);}catch(e){}renderTemas();salvarEstadoConta();
 if(apostilaAtual&&!$("leitura").classList.contains("hide"))$("conteudoApostila").innerHTML=htmlApostila(apostilaAtual);}
 function progresso(id,atual,total){const box=$(id);if(!box)return;box.classList.remove("hide");
 const pct=total?Math.round(atual/total*100):0;const bar=box.firstElementChild;
@@ -180,19 +191,73 @@ if(atual>=total)setTimeout(()=>box.classList.add("hide"),2500);}
 async function api(body){const r=await fetch(SUPABASE_URL+"/functions/v1/gerar-apostila",{method:"POST",
 headers:{"Content-Type":"application/json","apikey":SUPABASE_KEY,"Authorization":"Bearer "+SUPABASE_KEY},
 body:JSON.stringify(body)});const d=await r.json().catch(()=>({ok:false,message:"Erro de conexão."}));
-if(!d.ok)throw new Error(d.message||"Algo deu errado. Tente de novo.");return d;}
+if(!d.ok){const e=new Error(d.message||"Algo deu errado. Tente de novo.");
+e.erro=d.erro||"";e.status=r.status;throw e;}return d;}
 function aba(a){$("tabSocio").classList.toggle("on",a==="socio");$("tabMaster").classList.toggle("on",a==="master");
 $("formSocio").classList.toggle("hide",a!=="socio");$("formMaster").classList.toggle("hide",a!=="master");}
 async function entrarSocio(){try{const d=await api({acao:"socio-login",usuario:$("usuario").value,telefone:$("telefone").value});
-token=d.token;papel="socio";salvar();abrir();}catch(e){$("msgLogin").innerHTML='<span class="erro">'+e.message+"</span>";}}
+prepararTrocaConta("socio:"+String(d.socio?.usuario||$("usuario").value).trim().toLowerCase());
+token=d.token;papel="socio";salvar();await abrir();}catch(e){$("msgLogin").innerHTML='<span class="erro">'+e.message+"</span>";}}
 async function entrarMaster(){try{const st=await api({acao:"master-status"});
 const d=await api({acao:st.masterCriado?"master-login":"master-criar-senha",senha:$("senha").value});
-token=d.token;papel="master";salvar();abrir();}catch(e){$("msgLogin").innerHTML='<span class="erro">'+e.message+"</span>";}}
+prepararTrocaConta("master");token=d.token;papel="master";salvar();await abrir();}catch(e){$("msgLogin").innerHTML='<span class="erro">'+e.message+"</span>";}}
 function salvar(){localStorage.setItem("em_token",token);localStorage.setItem("em_papel",papel);}
-async function sair(){try{if(token)await api({acao:"sair",token});}catch(e){}
-token="";papel="";localStorage.removeItem("em_token");localStorage.removeItem("em_papel");
+async function sair(){salvarEstadoConta();
+try{if(token)await api({acao:"sair",token});}catch(e){}
+token="";papel="";definirConta("");
+localStorage.removeItem("em_token");localStorage.removeItem("em_papel");
+limparEstadoTrabalho();
+$("usuario").value="";$("telefone").value="";$("senha").value="";$("msgLogin").innerHTML="";
 $("painel").classList.add("hide");$("login").classList.remove("hide");$("creditos").classList.add("hide");}
-async function abrir(){$("login").classList.add("hide");$("painel").classList.remove("hide");
+// Limpa memória e tela do estado de trabalho. Não apaga o que está salvo na
+// chave da conta anterior: ao entrar de novo nela, só ela vê o próprio estado.
+function limparEstadoTrabalho(){
+ analise=null;apostilaAtual=null;simuladoAtual=null;simDisciplinasEstruturadas=null;
+ jobApostila=null;jobSimulado=null;historicoGeracoes=[];apostilasSalvasCache=[];
+ clearInterval(timerSim);segundosSim=0;
+ ["textoEdital","simConcurso","simCargo","simBanca","simDisciplinas","rapAssunto"].forEach(id=>{const el=$(id);if(el)el.value="";});
+ const arq=$("arquivo");if(arq)arq.value="";
+ $("simQtd").value="10";$("simFormato").value="auto";$("rapQtd").value="5";qtdSimuladoMudou();
+ $("cargos").innerHTML="";$("retomadaApostila").innerHTML="";$("retomadaSimulado").innerHTML="";
+ $("msgAnalise").innerHTML="";$("msgSimulado").innerHTML="";$("msgSalvas").innerHTML="";
+ $("salvas").innerHTML="";$("listaSocios").innerHTML="";$("listaAssuntos").innerHTML="";
+ $("simuladoArea").classList.add("hide");$("leitura").classList.add("hide");
+ $("progApostila").classList.add("hide");$("progSimulado").classList.add("hide");}
+function prepararTrocaConta(nova){if(contaAtual&&contaAtual!==nova)salvarEstadoConta();
+ limparEstadoTrabalho();definirConta(nova);}
+function salvarEstadoConta(){if(!contaAtual)return;
+ try{localStorage.setItem(chaveConta("estado"),JSON.stringify({
+  textoEdital:$("textoEdital").value,analise,
+  sim:{concurso:$("simConcurso").value,cargo:$("simCargo").value,banca:$("simBanca").value,
+   disciplinas:$("simDisciplinas").value,qtd:$("simQtd").value,qtdCustom:$("simQtdCustom").value,
+   formato:$("simFormato").value,cronometro:$("simCronometro").checked,rapAssunto:$("rapAssunto").value,rapQtd:$("rapQtd").value},
+  simDisciplinasEstruturadas}));}catch(e){}}
+function carregarEstadoConta(){if(!contaAtual)return;
+ temaAtual=localStorage.getItem(chaveConta("tema"))||"azul";if(!TEMAS[temaAtual])temaAtual="azul";
+ let e=null;try{e=JSON.parse(localStorage.getItem(chaveConta("estado"))||"null");}catch(x){}
+ if(!e)return;
+ $("textoEdital").value=e.textoEdital||"";
+ if(e.analise&&Array.isArray(e.analise.cargos))analise=e.analise;
+ simDisciplinasEstruturadas=e.simDisciplinasEstruturadas||null;
+ const sim=e.sim||{};
+ $("simConcurso").value=sim.concurso||"";$("simCargo").value=sim.cargo||"";
+ $("simBanca").value=sim.banca||"";$("simDisciplinas").value=sim.disciplinas||"";
+ if(sim.qtd)$("simQtd").value=sim.qtd;if(sim.qtdCustom)$("simQtdCustom").value=sim.qtdCustom;
+ if(sim.formato)$("simFormato").value=sim.formato;
+ $("simCronometro").checked=sim.cronometro!==false;
+ $("rapAssunto").value=sim.rapAssunto||"";if(sim.rapQtd)$("rapQtd").value=sim.rapQtd;
+ qtdSimuladoMudou();
+ if(analise){$("msgAnalise").innerHTML='<span class="ok">Banca: '+esc(analise.banca)+" | "+esc(analise.concurso)+'</span><br><small>Edital analisado nesta conta, restaurado neste aparelho.</small>';
+  renderCargos();}}
+async function abrir(){
+ try{const me=await api({acao:"meu-saldo",token});
+  const contaServidor=me.papel==="master"?"master":"socio:"+String(me.socio?.usuario||me.usuario||"").toLowerCase();
+  if(contaServidor!=="socio:"&&contaAtual!==contaServidor)prepararTrocaConta(contaServidor);
+  papel=me.papel||papel;salvar();
+  $("saldo").textContent=(papel==="master"||me.socio?.vitalicio)?"∞":(me.socio?.creditos??0);
+ }catch(e){await sair();throw e;}
+ limparEstadoTrabalho();carregarEstadoConta();
+ $("login").classList.add("hide");$("painel").classList.remove("hide");
 $("creditos").classList.remove("hide");$("gestao").classList.toggle("hide",papel!=="master");
 renderTemas();
 $("regraCreditoSimulado").innerHTML=papel==="master"
@@ -251,16 +316,24 @@ function limparTextoEdital(bruto){
  texto=texto.slice(0,90000);
  return {texto,caracteresOriginais:original.length,caracteresFinais:texto.length,
   reducaoPercentual:original.length?Math.max(0,Math.round((1-texto.length/original.length)*100)):0};}
-function novoIdGeracao(p){return p+"-"+Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,10);}
+function novoIdGeracao(p){const dono=(contaAtual||"sem-conta").replace(/[^a-z0-9]+/gi,"-");
+return p+"-"+dono+"-"+Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,10);}
 let jobApostila=null,jobSimulado=null;
-function salvarJobLocal(tipo,job){try{if(job)localStorage.setItem("em_progresso_"+tipo,JSON.stringify(job));
- else localStorage.removeItem("em_progresso_"+tipo);}catch(e){}}
-function lerJobLocal(tipo){try{const j=JSON.parse(localStorage.getItem("em_progresso_"+tipo)||"null");
- return j&&j.id?j:null;}catch(e){return null;}}
-async function salvarJob(tipo,job){salvarJobLocal(tipo,job);
+function chaveJob(tipo,conta){return "em_progresso_"+(conta||contaAtual||"sem-conta")+"_"+tipo;}
+function salvarJobLocal(tipo,job){try{if(job){job.conta=job.conta||contaAtual;
+  localStorage.setItem(chaveJob(tipo,job.conta),JSON.stringify(job));}
+ else localStorage.removeItem(chaveJob(tipo));}catch(e){}}
+function lerJobLocal(tipo){try{const j=JSON.parse(localStorage.getItem(chaveJob(tipo))||"null");
+ // Só aceita progresso da própria conta; de outra conta, ignora por completo.
+ return j&&j.id&&(!j.conta||j.conta===contaAtual)?j:null;}catch(e){return null;}}
+async function salvarJob(tipo,job){job.conta=job.conta||contaAtual;salvarJobLocal(tipo,job);
+ // No servidor só grava com o token da própria conta dona do progresso.
+ if(job.conta!==contaAtual)return;
  try{await api({acao:"salvar-progresso",token,id:job.id,tipo,dados:job});}catch(e){/* local já guardou */}}
-async function apagarJob(tipo,job){salvarJobLocal(tipo,null);
- if(job&&job.id){try{await api({acao:"excluir-progresso",token,id:job.id});}catch(e){}}}
+async function apagarJob(tipo,job){
+ try{localStorage.removeItem(chaveJob(tipo,job?.conta));}catch(e){}
+ if(job&&job.id&&(!job.conta||job.conta===contaAtual)){
+  try{await api({acao:"excluir-progresso",token,id:job.id});}catch(e){}}}
 function bannerRetomada(){
  const a=jobApostila,s=jobSimulado;
  $("retomadaApostila").innerHTML=a?`<div class="card" style="border-color:#d97706">
@@ -275,6 +348,8 @@ async function carregarProgressos(){
  jobApostila=lerJobLocal("apostila");jobSimulado=lerJobLocal("simulado");
  try{const d=await api({acao:"listar-progressos",token});
   (d.progressos||[]).forEach(p=>{const dados=p.dados||{};
+   if(dados.conta&&dados.conta!==contaAtual)return; // nunca mistura conta alheia
+   dados.conta=contaAtual;
    if(p.tipo==="apostila"&&dados.id&&(!jobApostila||(dados.atualizadoEm||0)>=(jobApostila.atualizadoEm||0)))jobApostila=dados;
    if(p.tipo==="simulado"&&dados.id&&(!jobSimulado||(dados.atualizadoEm||0)>=(jobSimulado.atualizadoEm||0)))jobSimulado=dados;});
  }catch(e){}
@@ -339,20 +414,20 @@ async function gerarQuestoesRapidas(){
  const assunto=$("rapAssunto").value.trim();
  const total=parseInt($("rapQtd").value)||5;
  if(!assunto){$("msgSimulado").innerHTML='<span class="erro">Informe o assunto ou matéria específica das questões rápidas.</span>';return;}
- jobSimulado={id:novoIdGeracao("rapidas"),tipo:"simulado",modo:"rapido",focoAssunto:assunto,
+ jobSimulado={id:novoIdGeracao("rapidas"),conta:contaAtual,tipo:"simulado",modo:"rapido",focoAssunto:assunto,
   atualizadoEm:Date.now(),total,disciplinas:[{nome:assunto,topicos:[assunto]}],
   concurso:$("simConcurso").value,cargo:$("simCargo").value,banca:$("simBanca").value,
   nivel:analise?.nivel||"",area:analise?.area||"",tipoSel:analise?.tipo||"",
   formato:$("simFormato").value,tema:temaAtual,questoes:[],proximo:0};
  await salvarJob("simulado",jobSimulado);bannerRetomada();
  return executarSimulado();}
-function salvarConfigSimulado(job){try{localStorage.setItem("em_ultimo_simulado",JSON.stringify({
+function salvarConfigSimulado(job){try{localStorage.setItem(chaveConta("ultimo_simulado"),JSON.stringify({
  concurso:job.concurso,cargo:job.cargo,banca:job.banca,formato:job.formato,total:job.total,
  disciplinasTexto:$("simDisciplinas").value,tema:job.tema||temaAtual,
  cronometro:$("simCronometro").checked}));}catch(e){}}
 function duplicarConfigSimulado(){
- let cfg=null;try{cfg=JSON.parse(localStorage.getItem("em_ultimo_simulado")||"null");}catch(e){}
- if(!cfg){$("msgSimulado").innerHTML='<span class="erro">Ainda não há simulado anterior neste aparelho para duplicar. Gere um simulado primeiro.</span>';return;}
+ let cfg=null;try{cfg=JSON.parse(localStorage.getItem(chaveConta("ultimo_simulado"))||"null");}catch(e){}
+ if(!cfg){$("msgSimulado").innerHTML='<span class="erro">Ainda não há simulado anterior nesta conta para duplicar. Gere um simulado primeiro.</span>';return;}
  $("simConcurso").value=cfg.concurso||$("simConcurso").value;
  $("simBanca").value=cfg.banca||"";
  if(!$("simCargo").value.trim())$("simCargo").value=cfg.cargo||"";
@@ -388,11 +463,13 @@ const d=await api({acao:"analisar-edital",token,texto:limpeza.texto});analise=d.
 $("msgAnalise").innerHTML='<span class="ok">Banca: '+esc(analise.banca)+" | "+esc(analise.concurso)+"</span>"+
 (d.ia?'<br><small>Análise feita por: '+esc(d.ia)+"</small>":"")+
 (limpeza.reducaoPercentual>0?'<br><small>Limpeza do edital: '+limpeza.caracteresOriginais.toLocaleString("pt-BR")+" → "+limpeza.caracteresFinais.toLocaleString("pt-BR")+" caracteres (-"+limpeza.reducaoPercentual+"%).</small>":"");
-renderCargos();carregarHistorico();
-}catch(e){$("msgAnalise").innerHTML='<span class="erro">'+e.message+"</span>";}}
+renderCargos();carregarHistorico();salvarEstadoConta();
+}catch(e){salvarEstadoConta();
+ $("msgAnalise").innerHTML='<span class="erro">'+esc(mensagemLimite(e))+"</span>"+
+ (ehLimiteIA(e)?"<br>O texto do edital ficou salvo nesta conta. Aguarde alguns minutos e toque em <b>Analisar edital</b> de novo.":"");}}
 async function gerar(i){
  const cargo=analise.cargos[i];
- jobApostila={id:novoIdGeracao("apostila"),tipo:"apostila",atualizadoEm:Date.now(),
+ jobApostila={id:novoIdGeracao("apostila"),conta:contaAtual,tipo:"apostila",atualizadoEm:Date.now(),
   analise:{concurso:analise.concurso,banca:analise.banca,nivel:analise.nivel||"",area:analise.area||"",tipo:analise.tipo||""},
   cargo,capitulos:[],proximo:0,tema:temaAtual};
  await salvarJob("apostila",jobApostila);bannerRetomada();
@@ -425,8 +502,9 @@ async function executarApostila(){
  }catch(e){
   if(jobApostila){jobApostila.atualizadoEm=Date.now();await salvarJob("apostila",jobApostila);}
   bannerRetomada();await saldo();
-  $("msgAnalise").innerHTML='<span class="erro">Parou no capítulo '+(job.proximo+1)+' de '+cargo.disciplinas.length+": "+esc(e.message)+
-  '</span><br>Os '+job.capitulos.length+' capítulos prontos foram salvos. Toque em <b>Retomar de onde parou</b> para continuar sem perder progresso e sem cobrar crédito de novo.';
+  $("msgAnalise").innerHTML='<span class="erro">Parou no capítulo '+(job.proximo+1)+' de '+cargo.disciplinas.length+": "+esc(mensagemLimite(e))+
+  '</span><br>Os '+job.capitulos.length+' capítulos prontos foram salvos nesta conta e nenhum crédito novo será cobrado.'+
+  (ehLimiteIA(e)?" Aguarde alguns minutos e toque em <b>Retomar de onde parou</b>.":" Toque em <b>Retomar de onde parou</b> para continuar.");
  }}
 async function gerarTodos(){for(let i=0;i<analise.cargos.length;i++)await gerar(i);}
 async function listarSalvas(){try{const d=await api({acao:"listar-apostilas",token});
@@ -553,7 +631,7 @@ $("simDisciplinas").value=simDisciplinasEstruturadas.map(d=>d.nome+((d.topicos||
 const fmt=String(analise.estiloProva?.formato||"").toLowerCase();
 $("simFormato").value=fmt.includes("certo")?"certo-errado":fmt.includes("a-d")||fmt.includes("4")?"a-d":fmt.includes("a-e")||fmt.includes("5")?"a-e":"auto";
 $("msgSimulado").innerHTML='<span class="ok">Cargo carregado do edital. Escolha a quantidade e toque em Gerar Simulado.</span>';
-$("simQtd").scrollIntoView({behavior:"smooth",block:"center"});}
+salvarEstadoConta();$("simQtd").scrollIntoView({behavior:"smooth",block:"center"});}
 function disciplinasDoSimulado(){const linhas=$("simDisciplinas").value.split("\n").map(x=>x.trim()).filter(Boolean);
 if(linhas.length)return linhas.map(l=>{const [nome,...resto]=l.split(":");
 return {nome:nome.trim(),topicos:resto.join(":").split(",").map(x=>x.trim()).filter(Boolean)};});
@@ -563,7 +641,7 @@ async function gerarSimulado(){
  if(!(total>=1&&total<=200)){$("msgSimulado").innerHTML='<span class="erro">Escolha de 1 a 200 questões.</span>';return;}
  const disciplinas=disciplinasDoSimulado();
  if(!disciplinas.length){$("msgSimulado").innerHTML='<span class="erro">Informe as matérias ou analise um edital e use Gerar simulado deste cargo.</span>';return;}
- jobSimulado={id:novoIdGeracao("simulado"),tipo:"simulado",atualizadoEm:Date.now(),total,disciplinas,
+ jobSimulado={id:novoIdGeracao("simulado"),conta:contaAtual,tipo:"simulado",atualizadoEm:Date.now(),total,disciplinas,
   concurso:$("simConcurso").value,cargo:$("simCargo").value,banca:$("simBanca").value,
   nivel:analise?.nivel||"",area:analise?.area||"",tipoSel:analise?.tipo||"",
   formato:$("simFormato").value,tema:temaAtual,questoes:[],proximo:0};
@@ -604,8 +682,9 @@ async function executarSimulado(){
  }catch(e){
   if(jobSimulado){jobSimulado.atualizadoEm=Date.now();await salvarJob("simulado",jobSimulado);}
   bannerRetomada();await saldo();
-  $("msgSimulado").innerHTML='<span class="erro">Parou com '+job.questoes.length+' de '+job.total+" questões: "+esc(e.message)+
-  '</span><br>As questões prontas foram salvas. Toque em <b>Retomar de onde parou</b> para continuar sem duplicar e sem cobrar crédito de novo.';
+  $("msgSimulado").innerHTML='<span class="erro">Parou com '+job.questoes.length+' de '+job.total+" questões: "+esc(mensagemLimite(e))+
+  '</span><br>As questões prontas foram salvas nesta conta e nenhum crédito novo será cobrado.'+
+  (ehLimiteIA(e)?" Aguarde alguns minutos e toque em <b>Retomar de onde parou</b>.":" Toque em <b>Retomar de onde parou</b> para continuar sem duplicar.");
  }}
 function resumoIAQuestoes(qs){const cont={};(qs||[]).forEach(q=>{const k=q.ia||"IA da fila";cont[k]=(cont[k]||0)+1;});
  return Object.entries(cont).map(([k,v])=>k+" ("+v+")").join(" · ");}
@@ -656,6 +735,13 @@ return h;}
 function baixarPdfSimulado(){if(!simuladoAtual)return;const w=window.open("","_blank");
 w.document.write("<html><head><title>Simulado</title><style>@page{size:A4;margin:16mm}body{font-family:Arial,Helvetica,sans-serif;color:#111;line-height:1.5;font-size:12pt}</style></head><body>"+
 htmlSimuladoPdf($("simPdfTipo")?.value!=="limpa")+"</body></html>");w.document.close();w.focus();setTimeout(()=>w.print(),500);}
+function ehLimiteIA(e){return e&&(e.erro==="limite_gratuito"||e.status===429||
+ /limite gratuito|limite tempor/i.test(e.message||""));}
+function mensagemLimite(e){if(ehLimiteIA(e))
+ return "Limite temporário das IAs gratuitas da fila atingido por agora. Isso é passageiro: o progresso foi preservado e não houve cobrança indevida de crédito.";
+ return e?.message||"Algo deu errado. Tente de novo.";}
+["textoEdital","simConcurso","simCargo","simBanca","simDisciplinas","rapAssunto"].forEach(id=>{
+ const el=$(id);if(el)el.addEventListener("input",()=>salvarEstadoConta());});
 renderTemas();
 api({acao:"master-status"}).then(d=>{if(!d.masterCriado)$("masterNovo").classList.remove("hide");}).catch(()=>{});
 if(token)abrir().catch(()=>sair());
