@@ -355,13 +355,13 @@ function rotuloIA(x){if(!x)return "";if(x.cache)return x.iaOriginal?("Cache · g
 // --- v9: prioridade de estudo, histórico do já gerado, questões rápidas ---
 function prioridadeInfo(d){
  const pr=normTxt(d&&d.prioridade);
- if(pr.startsWith("alta"))return{k:"alta",rotulo:"🔴 Alta prioridade"};
- if(pr.startsWith("base"))return{k:"base",rotulo:"🔵 Base obrigatória"};
- if(pr.startsWith("aten"))return{k:"atencao",rotulo:"🟠 Atenção a regras e atualizações"};
+ if(pr.startsWith("alta"))return{k:"alta",rotulo:"🔴 PRIORIDADE ALTA"};
+ if(pr.startsWith("base"))return{k:"base",rotulo:"🔵 PRIORIDADE MÉDIA · Base obrigatória"};
+ if(pr.startsWith("aten"))return{k:"atencao",rotulo:"🟠 PRIORIDADE MÉDIA · Atenção a regras"};
  const g=normTxt(d&&d.grupo);
- if(g.startsWith("espec"))return{k:"alta",rotulo:"🔴 Alta prioridade"};
- if(g.startsWith("jurid"))return{k:"atencao",rotulo:"🟠 Atenção a regras e atualizações"};
- return{k:"base",rotulo:"🔵 Base obrigatória"};}
+ if(g.startsWith("espec"))return{k:"alta",rotulo:"🔴 PRIORIDADE ALTA"};
+ if(g.startsWith("jurid"))return{k:"atencao",rotulo:"🟠 PRIORIDADE MÉDIA · Atenção a regras"};
+ return{k:"base",rotulo:"🔵 PRIORIDADE MÉDIA · Base obrigatória"};}
 async function carregarHistorico(){try{const d=await api({acao:"listar-geracoes",token});
  historicoGeracoes=d.geracoes||[];}catch(e){historicoGeracoes=historicoGeracoes||[];}
  if(analise)renderCargos();}
@@ -490,7 +490,7 @@ renderCargos();carregarHistorico();salvarEstadoConta();
 async function gerar(i){
  const cargo=analise.cargos[i];
  jobApostila={id:novoIdGeracao("apostila"),conta:contaAtual,tipo:"apostila",atualizadoEm:Date.now(),
-  analise:{concurso:analise.concurso,banca:analise.banca,nivel:analise.nivel||"",area:analise.area||"",tipo:analise.tipo||""},
+  analise:{concurso:analise.concurso,banca:analise.banca,nivel:analise.nivel||"",area:analise.area||"",tipo:analise.tipo||"",dataProva:analise.dataProva||"",estiloProva:analise.estiloProva||{},criterios:analise.criterios||{},observacoes:analise.observacoes||""},
   cargo,capitulos:[],proximo:0,tema:temaAtual};
  await salvarJob("apostila",jobApostila);bannerRetomada();
  return executarApostila();}
@@ -538,6 +538,12 @@ async function executarApostila(){
    await salvarJob("apostila",job);
    progresso("progApostila",job.capitulos.length,cargo.disciplinas.length);}
   apostilaAtual={concurso:an.concurso,cargo:cargo.nome,banca:an.banca,tema:job.tema||temaAtual,
+   dataProva:an.dataProva||"",estiloProva:an.estiloProva||{},criterios:an.criterios||{},
+   criteriosCargo:cargo.criterios||{},observacoes:an.observacoes||"",
+   escolaridade:cargo.escolaridade||"",materiasSugeridas:!!cargo.materiasSugeridas,
+   disciplinas:(cargo.disciplinas||[]).map(d=>({nome:d.nome,grupo:d.grupo||"",prioridade:d.prioridade||"",
+    seloPrioridade:d.seloPrioridade||"",motivoPrioridade:d.motivoPrioridade||"",pesoEdital:d.pesoEdital||"",
+    topicos:d.topicos||[],sugerida:!!d.sugerida})),
    capitulos:job.capitulos.map(({indice,...resto})=>resto)};
   await api({acao:"salvar-apostila",token,concurso:an.concurso,cargo:cargo.nome,banca:an.banca,conteudo:apostilaAtual});
   await registrarGeracao({tipo:"apostila",concurso:an.concurso,cargo:cargo.nome,banca:an.banca,quantidade:job.capitulos.length,chave:job.id});
@@ -624,7 +630,44 @@ c.peg=Array.isArray(c.peg)?[String(c.peg[0]??""),String(c.peg[1]??"")]
 :(c.peg?[String(c.peg),""]:c.peg);
 c.questoes=(Array.isArray(c.questoes)?c.questoes:[]).map(q=>{
 const n=normalizarQuestaoCliente(q);return[n.enunciado,n.alternativas,n.correta,n.comentario];});
+c.lembrar=String(c.lembrar||c.uma||"").trim();c.uma=String(c.uma||c.lembrar||"").trim();
+if(!Array.isArray(c.peg)||!String(c.peg[0]||"").trim())c.peg=[String(c.atencao||"Trocar prazo, exceção, competência ou palavra absoluta da regra."),c.lembrar||"Confira a regra exata antes de marcar."];
+c.pensar=String(c.pensar||c.seCairAssim||"").trim()||"1) Leia o comando e sublinhe exceto, incorreta, não, prazo e quem pratica o ato. 2) Elimine palavra absoluta ou regra trocada. 3) Compare com a regra: "+(c.lembrar||"regra central do capítulo")+" 4) Marque a única que combina comando, regra e exceção.";
+c.revisaoRapida=(Array.isArray(c.revisaoRapida)?c.revisaoRapida:[]).map(parTextoCliente).filter(r=>r[0]||r[1]);
+if(!c.revisaoRapida.length)c.revisaoRapida=c.resumoEsquematizado.slice(0,6);
 return c;}
+function perfilBancaCliente(banca){const b=normTxt(banca);
+ if(b.includes("cebraspe")||b.includes("cespe"))return"Certo/Errado, assertivas longas, troca sutil de palavra, exceções, lei seca e jurisprudência. Um erro derruba o item.";
+ if(b.includes("fgv"))return"Enunciados longos e interpretativos, casos práticos, alternativas muito próximas e raciocínio aplicado.";
+ if(b.includes("vunesp"))return"Objetividade, lei seca, gramática normativa e pegadinha em prazo, competência e exceção.";
+ if(b.includes("fcc"))return"Literalidade da lei e da doutrina clássica, classificação e conceitos, pouca interpretação livre.";
+ if(b.includes("cesgranrio"))return"Interpretação de texto, gramática aplicada, cálculos e situações práticas da área do cargo.";
+ if(b.includes("idecan"))return"Cinco alternativas, interpretação em português, lei seca com pequena alteração, prazos, quem pratica o ato e palavras como exceto, incorreta e não.";
+ if(b.includes("ibfc"))return"Objetividade, lei seca e específicas práticas, com pegadinha em definição, prazo e atribuição do cargo.";
+ if(b.includes("aocp"))return"Enunciados diretos, lei seca, português gramatical e troca de conceito nas alternativas.";
+ return"Siga fielmente o edital: conteúdo programático literal, lei seca, prazos, exceções, competências e conceitos confundíveis, sem presumir estilo de outra banca.";}
+function frontMatterPadraoOuro(a,t){const ep=a.estiloProva||{},cr=a.criterios||{},cc=a.criteriosCargo||{};
+ const linha=(r,v)=>v?`<tr><td style="border:1px solid #ccc;padding:8px"><b>${r}</b></td><td style="border:1px solid #ccc;padding:8px">${esc(v)}</td></tr>`:"";
+ const numeros=linha("Banca principal",a.banca)+linha("Cargo",a.cargo)+linha("Escolaridade",a.escolaridade)+
+  linha("Data da prova",a.dataProva)+linha("Formato",ep.formato)+linha("Questões",ep.questoes)+
+  linha("Duração",ep.duracao)+linha("Redação/discursiva",ep.redacao)+
+  linha("Pontuação/pesos",cc.pontuacao||cr.pontuacao)+linha("Mínimos",cc.minimos||cr.minimos)+
+  linha("Eliminação",cc.eliminacao||cr.eliminacao)+linha("Retificações",cr.retificacoes)+
+  linha("Observações do edital",a.observacoes);
+ const discs=(a.disciplinas&&a.disciplinas.length)?a.disciplinas:a.capitulos.map(c=>({nome:c.disciplina,grupo:c.grupo||""}));
+ const matriz=discs.map((d,i)=>{const selo=d.seloPrioridade||(normTxt(d.prioridade).startsWith("alta")||normTxt(d.grupo).startsWith("espec")?"PRIORIDADE ALTA":"PRIORIDADE MÉDIA");
+  return`<tr><td style="border:1px solid #ccc;padding:8px">${i+1}. ${esc(d.nome)}${d.sugerida?" ✨":""}</td><td style="border:1px solid #ccc;padding:8px">${esc(d.grupo||"")}</td><td style="border:1px solid #ccc;padding:8px"><b>${esc(selo)}</b>${d.motivoPrioridade?"<br><small>"+esc(d.motivoPrioridade)+"</small>":""}</td><td style="border:1px solid #ccc;padding:8px">${esc(d.pesoEdital||"—")}</td><td style="border:1px solid #ccc;padding:8px">${esc((d.topicos||[]).join(" · "))}</td></tr>`;}).join("");
+ return`<h2 style="color:${t.primaria};border-bottom:3px solid ${t.secundaria}">Como usar esta apostila</h2>
+ <p>Regra de ouro: estude assunto por assunto, faça as questões do capítulo no mesmo dia e anote o erro em uma linha. Na revisão, priorize <b>Para lembrar na prova</b>, <b>Pegadinha ${esc(a.banca||"da Banca")}</b>, <b>Se cair assim, pense assim</b> e o resumo de revisão rápida de cada capítulo.</p>
+ <h2 style="color:${t.primaria};border-bottom:3px solid ${t.secundaria}">A prova em números</h2>
+ ${numeros?`<table style="width:100%;border-collapse:collapse">${numeros}</table>`:"<p>Confira formato, quantidade, pesos, mínimos e eliminação no edital vigente e nas retificações. Esta apostila não inventa regra que não esteja no documento.</p>"}
+ ${a.materiasSugeridas?"<p>✨ Este edital não traz grade programática explícita para o cargo: as matérias foram sugeridas pela IA com base no cargo e nas atribuições. É roteiro de estudo, não grade oficial.</p>":""}
+ <h2 style="color:${t.primaria};border-bottom:3px solid ${t.secundaria}">Perfil da banca — ${esc(a.banca||"Banca do edital")}</h2><p>${esc(perfilBancaCliente(a.banca))}</p>
+ <h2 style="color:${t.primaria};border-bottom:3px solid ${t.secundaria}">Estratégia de tempo e de prova</h2>
+ <p>Primeira passada: responda o que sabe sem travar. Segunda: volte às marcadas, sublinhando comando, prazo, exceção e quem pratica o ato. Reserve o fim para conferir gabarito e redação, se houver. Treine com cronômetro no ritmo do edital; sem tempo oficial no documento, não presuma duração.</p>
+ <h2 style="color:${t.primaria};border-bottom:3px solid ${t.secundaria}">Matriz de cobertura do edital</h2>
+ <p><small>Selos PRIORIDADE ALTA/MÉDIA são estimativa de estudo justificada por peso no edital, recorrência da banca, amplitude e reaproveitamento — não são percentual oficial, salvo a coluna Peso quando o próprio edital informa.</small></p>
+ <table style="width:100%;border-collapse:collapse"><tr><th style="background:${t.primaria};color:#fff;padding:8px;text-align:left">Disciplina</th><th style="background:${t.primaria};color:#fff;padding:8px;text-align:left">Grupo</th><th style="background:${t.primaria};color:#fff;padding:8px;text-align:left">Prioridade</th><th style="background:${t.primaria};color:#fff;padding:8px;text-align:left">Peso no edital</th><th style="background:${t.primaria};color:#fff;padding:8px;text-align:left">Tópicos cobertos</th></tr>${matriz}</table>`;}
 function htmlApostila(a){const t=TEMAS[temaAtual]||TEMAS.azul;
 const box=(titulo,corpo,fundo,borda)=>corpo?`<div style="background:${fundo};border-left:6px solid ${borda};padding:14px 16px;margin:14px 0;border-radius:6px"><b style="color:${t.primaria}">${titulo}</b><br>${corpo}</div>`:"";
 let h=`<div style="background:${t.primaria};color:#fff;padding:34px 28px;border-radius:10px;border-bottom:8px solid ${t.secundaria}">
@@ -634,11 +677,12 @@ let h=`<div style="background:${t.primaria};color:#fff;padding:34px 28px;border-
 <p style="font-size:11px">Criação: Neilton Brito da Silva — Todos os direitos reservados</p></div>
 <h2 style="color:${t.primaria};border-bottom:3px solid ${t.secundaria}">Sumário</h2><ol>`+
 a.capitulos.map(c=>`<li>${esc(c.disciplina)}</li>`).join("")+
-`<li>Checklist da véspera e do dia da prova</li></ol>
-<h2 style="color:${t.primaria};border-bottom:3px solid ${t.secundaria}">Como usar esta apostila</h2>
-<p>Regra de ouro: estude assunto por assunto, faça as questões do capítulo e anote o erro em uma linha. Priorize os quadros de pegadinha, letra de lei e resumo esquematizado na revisão.</p>`;
+`<li>Checklist da véspera e do dia da prova</li></ol>`+frontMatterPadraoOuro(a,t);
 a.capitulos.forEach((c,idx)=>{const cap=normalizarCapituloCliente(c.capitulo||{});
-h+=`<h2 style="color:#fff;background:${t.primaria};padding:12px 16px;border-radius:8px;border-bottom:5px solid ${t.secundaria}">${idx+1}. ${esc(c.disciplina)}</h2>`;
+const meta=(a.disciplinas||[]).find(d=>normTxt(d.nome)===normTxt(c.disciplina))||{};
+const seloCap=meta.seloPrioridade||(normTxt(meta.prioridade).startsWith("alta")||normTxt(c.grupo).startsWith("espec")?"PRIORIDADE ALTA":"PRIORIDADE MÉDIA");
+h+=`<h2 style="color:#fff;background:${t.primaria};padding:12px 16px;border-radius:8px;border-bottom:5px solid ${t.secundaria}">${idx+1}. ${esc(c.disciplina)} <small>· ${esc(seloCap)}</small></h2>`;
+if(meta.motivoPrioridade)h+=`<p><small><b>${esc(seloCap)}:</b> ${esc(meta.motivoPrioridade)}${meta.pesoEdital?" Peso no edital: "+esc(meta.pesoEdital)+".":""}</small></p>`;
 (cap.teoria||[]).forEach(p=>h+=`<p>${esc(p)}</p>`);
 (cap.topicos||[]).forEach((tp,j)=>h+=`<h3 style="color:${t.primaria}">${idx+1}.${j+1} ${esc(tp[0])}</h3><p>${esc(tp[1])}</p>`);
 h+=box("⚠ Atenção",esc(cap.atencao),"#fff8e1","#d97706");
@@ -650,12 +694,15 @@ cap.resumoEsquematizado.map(r=>`<tr><td style="border:1px solid #ccc;padding:8px
 if((cap.mapaMental||[]).length)h+=`<h3 style="color:${t.primaria}">Mapa mental do capítulo</h3><ul>`+
 cap.mapaMental.map(r=>`<li><b>${esc(r[0])}</b>: ${esc((r[1]||[]).join(" · "))}</li>`).join("")+"</ul>";
 h+=box("Exemplo resolvido",esc(cap.exemplo),t.claro,t.primaria);
-if(cap.peg)h+=box("Pegadinha da Banca",esc(cap.peg[0])+"<br><b>Correção:</b> "+esc(cap.peg[1]),"#fff3cd","#d97706");
-if(cap.lembrar)h+=`<p><b>Para lembrar na prova:</b> ${esc(cap.lembrar)}</p>`;
-if(cap.uma)h+=`<p><b>Resumo rápido:</b> ${esc(cap.uma)}</p>`;
+h+=box("Para lembrar na prova",esc(cap.lembrar),t.destaque,t.secundaria);
+if(cap.peg)h+=box("Pegadinha "+esc(a.banca||"da Banca"),esc(cap.peg[0])+"<br><b>Correção:</b> "+esc(cap.peg[1]),"#fff3cd","#d97706");
+h+=box("Se cair assim, pense assim",esc(cap.pensar),t.claro,t.primaria);
+if((cap.revisaoRapida||[]).length)h+=`<h3 style="color:${t.primaria}">Resumo de revisão rápida</h3><ul>`+
+cap.revisaoRapida.map(r=>`<li><b>${esc(r[0])}:</b> ${esc(r[1])}</li>`).join("")+"</ul>";
+if(cap.uma)h+=`<p><b>Resumo em uma linha:</b> ${esc(cap.uma)}</p>`;
 if((cap.questoes||[]).length){h+=`<h3 style="color:${t.primaria}">Questões Comentadas — treino do capítulo</h3>`;
-(cap.questoes||[]).forEach((q,j)=>{h+=`<p><b>Q${j+1}.</b> ${esc(q[0])}<br>`+q[1].map((alt,k)=>"ABCDE"[k]+") "+esc(alt)).join("<br>")+"</p>";});
-h+="<h4>Gabarito comentado</h4>"+(cap.questoes||[]).map((q,j)=>`<p>Q${j+1}: <b>${"ABCDE"[q[2]]}</b> — ${esc(q[3])}</p>`).join("");}
+(cap.questoes||[]).forEach((q,j)=>{h+=`<p><b>Q${idx+1}.${j+1}.</b> ${esc(q[0])}<br>`+q[1].map((alt,k)=>"ABCDE"[k]+") "+esc(alt)).join("<br>")+"</p>";});
+h+="<h4>Gabarito comentado do capítulo "+(idx+1)+"</h4>"+(cap.questoes||[]).map((q,j)=>`<p>Q${idx+1}.${j+1}: <b>${"ABCDE"[q[2]]}</b> — ${esc(q[3])}</p>`).join("");}
 if(rotuloIA(c))h+=`<p style="font-size:10px;color:#777;text-align:right;margin-top:18px;border-top:1px solid #ddd;padding-top:6px">Bloco gerado por: ${esc(rotuloIA(c))}</p>`;});
 h+=`<h2 style="color:${t.primaria};border-bottom:3px solid ${t.secundaria}">Checklist da véspera e do dia da prova</h2>
 <p>Documento, caneta preta transparente, local e horário conferidos, revisão leve e sono em dia.</p>
