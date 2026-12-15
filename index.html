@@ -618,7 +618,8 @@ if(analise.pendenteDisciplinas&&Array.isArray(analise.cargos)){
   let ultimoErro=null;
   for(let tent=0;tent<3;tent++){
    try{const dc=await api({acao:"analisar-cargo",token,texto:limpeza.texto,
-     concurso:analise.concurso,banca:analise.banca,cargoInfo:cargo});
+     concurso:analise.concurso,banca:analise.banca,cargoInfo:cargo,
+     nomesCargos:analise.cargos.map(c=>c.nome)});
     analise.cargos[i]={...cargo,...dc.cargo};ultimoErro=null;break;}
    catch(e){ultimoErro=e;
     if(tent<2&&(ehLimiteIA(e)||e.status===502||!e.status)){
