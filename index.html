@@ -58,6 +58,13 @@ td button{padding:10px 12px;font-size:14px}
 #cronometro{font-size:22px;font-weight:800;color:#e8c766}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 @media (max-width:640px){.grid2{grid-template-columns:1fr}.tema{flex:1 1 42%}}
+.badge{display:inline-block;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:800;margin:2px 4px 2px 0;vertical-align:middle}
+.prio-alta{background:#5b1111;color:#ffd7d7;border:1px solid #c0392b}
+.prio-base{background:#10243e;color:#cfe3ff;border:1px solid #3b82f6}
+.prio-atencao{background:#4a3205;color:#ffe1a8;border:1px solid #d97706}
+.ja-gerado{background:#12351f;color:#9fe8b1;border:1px solid #2f9e5f}
+.disc-linha{border-bottom:1px solid #333;padding:10px 0}
+.disc-linha button{padding:8px 12px;min-height:40px;font-size:14px}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}button:active{transform:none}}
 </style></head><body>
 <div id="creditos" class="hide">Créditos: <span id="saldo">∞</span></div>
@@ -114,12 +121,27 @@ td button{padding:10px 12px;font-size:14px}
 <h3>Tema de cores do simulado</h3><div class="temas" data-temas></div>
 <label><input id="simCronometro" type="checkbox" checked> Cronômetro ao responder na tela</label>
 <button onclick="gerarSimulado()">Gerar Simulado</button>
+<button class="sec" onclick="duplicarConfigSimulado()">Duplicar configuração do último simulado</button>
+<p><small>Duplicar reaproveita banca, estilo, quantidade, concurso e tema do último simulado gerado neste aparelho. Você troca só o cargo ou o tema e gera de novo.</small></p>
+<h3>Questões rápidas por assunto</h3>
+<p>Bloco curto focado em um assunto ou matéria do edital, no estilo da banca, com gabarito comentado. Responda na tela ou baixe o PDF, igual ao simulado.</p>
+<p id="regraCreditoRapidas"><b>Crédito:</b> sócio gasta <b>1 crédito por bloco</b> de questões rápidas (5 ou 10 questões). Master e sócio vitalício: ilimitado. Na retomada, não cobra de novo.</p>
+<div class="grid2">
+<label>Assunto ou matéria específica<input id="rapAssunto" list="listaAssuntos" placeholder="Ex.: Crase, Teoria do crime, Papiloscopia..."></label>
+<label>Quantidade<select id="rapQtd"><option>5</option><option>10</option></select></label>
+</div>
+<datalist id="listaAssuntos"></datalist>
+<p><small>Usa o concurso, cargo, banca e estilo preenchidos acima. Depois de analisar um edital, toque em “Questões rápidas” numa matéria do cargo para preencher automaticamente.</small></p>
+<button onclick="gerarQuestoesRapidas()">Gerar questões rápidas</button>
 <div id="progSimulado" class="progresso hide"><div></div></div>
 <p id="msgSimulado"></p><div id="retomadaSimulado"></div>
 <div id="simuladoArea" class="hide">
 <p id="cronometro"></p><p id="simuladoTitulo"></p>
 <div id="simuladoQuestoes"></div>
 <button onclick="corrigirSimulado()">Corrigir simulado</button>
+<label>PDF do simulado (A4)<select id="simPdfTipo">
+<option value="com-gabarito">Prova + Gabarito Comentado</option>
+<option value="limpa">Apenas Prova + Folha de Respostas (impressão limpa)</option></select></label>
 <button class="sec" onclick="baixarPdfSimulado()">Baixar PDF do simulado (A4)</button>
 <p id="resultadoSimulado"></p><div id="gabaritoSimulado"></div>
 </div></div>
@@ -136,6 +158,7 @@ const SUPABASE_URL="https://sjadsavlzitrobfqvpzi.supabase.co";
 const SUPABASE_KEY="sb_publishable_Mxbce35HDaozeFbVL1Y5bA_exJXSyWS";
 let token=localStorage.getItem("em_token")||"",papel=localStorage.getItem("em_papel")||"";
 let analise=null,apostilaAtual=null,simuladoAtual=null,simDisciplinasEstruturadas=null,timerSim=null,segundosSim=0;
+let historicoGeracoes=[],apostilasSalvasCache=[];
 const $=id=>document.getElementById(id);
 const TEMAS={
  azul:{nome:"Azul Marinho Executivo",primaria:"#10243e",secundaria:"#1a9e8f",claro:"#e8f0fe",destaque:"#e6f4f1"},
@@ -174,7 +197,10 @@ renderTemas();
 $("regraCreditoSimulado").innerHTML=papel==="master"
 ?"<b>Crédito:</b> Master gera simulados ilimitados, sem gastar crédito."
 :"<b>Crédito:</b> sócio gasta <b>1 crédito por simulado</b> (qualquer quantidade de questões). Sócio vitalício: ilimitado.";
-await saldo();if(papel==="master")listarSocios();listarSalvas();carregarProgressos();}
+$("regraCreditoRapidas").innerHTML=papel==="master"
+?"<b>Crédito:</b> Master gera questões rápidas ilimitadas, sem gastar crédito."
+:"<b>Crédito:</b> sócio gasta <b>1 crédito por bloco</b> de questões rápidas (5 ou 10 questões). Sócio vitalício: ilimitado. Na retomada, não cobra de novo.";
+await saldo();if(papel==="master")listarSocios();listarSalvas();carregarProgressos();carregarHistorico();}
 async function saldo(){try{const d=await api({acao:"meu-saldo",token});
 $("saldo").textContent=(papel==="master"||d.socio?.vitalicio)?"∞":(d.socio?.creditos??0);}catch(e){}}
 async function listarSocios(){const d=await api({acao:"gestao",op:"listar",token});
@@ -241,7 +267,7 @@ function bannerRetomada(){
  <button onclick="retomarApostila()">Retomar de onde parou</button>
  <button class="sec" onclick="descartarApostila()">Descartar progresso</button></div>`:"";
  $("retomadaSimulado").innerHTML=s?`<div class="card" style="border-color:#d97706">
- <b>Simulado interrompido salvo.</b> ${s.questoes.length}/${s.total} questões prontas. Nada foi perdido e o crédito não será cobrado de novo.<br>
+ <b>${s.modo==="rapido"?"Questões rápidas interrompidas salvas":"Simulado interrompido salvo"}.</b> ${s.questoes.length}/${s.total} questões prontas${s.focoAssunto?" — assunto: "+esc(s.focoAssunto):""}. Nada foi perdido e o crédito não será cobrado de novo.<br>
  <button onclick="retomarSimulado()">Retomar de onde parou</button>
  <button class="sec" onclick="descartarSimulado()">Descartar progresso</button></div>`:"";}
 async function carregarProgressos(){
@@ -256,6 +282,89 @@ async function descartarApostila(){const j=jobApostila;jobApostila=null;bannerRe
 async function descartarSimulado(){const j=jobSimulado;jobSimulado=null;bannerRetomada();await apagarJob("simulado",j);}
 function rotuloIA(x){if(!x)return "";if(x.cache)return x.iaOriginal?("Cache · gerado originalmente por "+x.iaOriginal):"Cache · bloco reaproveitado";
  return x.ia||x.modelo||"";}
+
+
+// --- v9: prioridade de estudo, histórico do já gerado, questões rápidas ---
+function prioridadeInfo(d){
+ const pr=normTxt(d&&d.prioridade);
+ if(pr.startsWith("alta"))return{k:"alta",rotulo:"🔴 Alta prioridade"};
+ if(pr.startsWith("base"))return{k:"base",rotulo:"🔵 Base obrigatória"};
+ if(pr.startsWith("aten"))return{k:"atencao",rotulo:"🟠 Atenção a regras e atualizações"};
+ const g=normTxt(d&&d.grupo);
+ if(g.startsWith("espec"))return{k:"alta",rotulo:"🔴 Alta prioridade"};
+ if(g.startsWith("jurid"))return{k:"atencao",rotulo:"🟠 Atenção a regras e atualizações"};
+ return{k:"base",rotulo:"🔵 Base obrigatória"};}
+async function carregarHistorico(){try{const d=await api({acao:"listar-geracoes",token});
+ historicoGeracoes=d.geracoes||[];}catch(e){historicoGeracoes=historicoGeracoes||[];}
+ if(analise)renderCargos();}
+async function registrarGeracao(dados){try{await api({acao:"registrar-geracao",token,...dados});}catch(e){}
+ historicoGeracoes.unshift({...dados,criado_em:new Date().toISOString()});
+ if(analise)renderCargos();}
+function jaGerado(tipo,concurso,cargo,disciplina){
+ const nc=normTxt(concurso),nca=normTxt(cargo),nd=normTxt(disciplina);
+ if(tipo==="apostila"&&apostilasSalvasCache.some(a=>normTxt(a.concurso)===nc&&normTxt(a.cargo)===nca))return true;
+ return historicoGeracoes.some(g=>g.tipo===tipo&&normTxt(g.concurso)===nc&&normTxt(g.cargo)===nca&&
+  (!nd||normTxt(g.disciplina)===nd||normTxt(g.assunto)===nd));}
+function renderCargos(){if(!analise)return;
+ const assuntos=new Set();
+ $("cargos").innerHTML=analise.cargos.map((c,i)=>{
+  const ap=jaGerado("apostila",analise.concurso,c.nome);
+  const si=jaGerado("simulado",analise.concurso,c.nome);
+  const discs=(c.disciplinas||[]).map((d,j)=>{
+   const pr=prioridadeInfo(d);assuntos.add(d.nome);
+   (d.topicosPrioritarios||[]).forEach(x=>assuntos.add(x));
+   const qr=jaGerado("questoes-rapidas",analise.concurso,c.nome,d.nome);
+   return `<div class="disc-linha"><b>${esc(d.nome)}</b> <span class="badge prio-${pr.k}">${pr.rotulo}</span>`+
+   (d.pesoEdital?` <span class="badge ja-gerado">Edital: ${esc(d.pesoEdital)}</span>`:"")+
+   (qr?' <span class="badge ja-gerado">✓ Questões rápidas já geradas</span>':"")+
+   (d.motivoPrioridade?`<br><small>${esc(d.motivoPrioridade)}</small>`:"")+
+   ((d.topicosPrioritarios||[]).length?`<br><small><b>Assuntos que mais tendem a cair:</b> ${esc(d.topicosPrioritarios.join(" · "))}</small>`:"")+
+   `<br><button class="sec" onclick="questoesRapidasDaDisciplina(${i},${j})">Questões rápidas desta matéria</button></div>`;}).join("");
+  return `<div class="card"><b>${esc(c.nome)}</b>`+
+  (ap?' <span class="badge ja-gerado">✓ Apostila já gerada</span>':"")+
+  (si?' <span class="badge ja-gerado">✓ Simulado já gerado</span>':"")+
+  `<br><small>Matérias conforme o edital, em ordem de prioridade de estudo:</small>${discs}`+
+  `<button onclick="gerar(${i})">Gerar apostila deste cargo</button>
+   <button class="sec" onclick="simuladoDoCargo(${i})">Gerar simulado deste cargo</button></div>`;}).join("")+
+ '<p><small><b>Prioridade de estudo estimada</b> pelo perfil da banca, do cargo e do conteúdo programático — não é percentual oficial de cobrança, salvo o selo “Edital:” quando o próprio edital traz peso ou quantidade de questões. Os selos ✓ mostram o que a sua conta já gerou, para não gerar duplicado sem querer.</small></p>'+
+ '<button onclick="gerarTodos()">Gerar apostilas de todos os cargos</button>';
+ const dl=$("listaAssuntos");if(dl)dl.innerHTML=[...assuntos].map(x=>`<option value="${esc(x)}">`).join("");}
+function questoesRapidasDaDisciplina(i,j){const c=analise.cargos[i],d=(c.disciplinas||[])[j];if(!d)return;
+ simuladoDoCargo(i);
+ $("rapAssunto").value=d.nome;
+ $("msgSimulado").innerHTML='<span class="ok">Matéria carregada: '+esc(d.nome)+'. Escolha 5 ou 10 questões e toque em Gerar questões rápidas. Se quiser um assunto menor, edite o campo do assunto.</span>';
+ $("rapAssunto").scrollIntoView({behavior:"smooth",block:"center"});}
+async function gerarQuestoesRapidas(){
+ const assunto=$("rapAssunto").value.trim();
+ const total=parseInt($("rapQtd").value)||5;
+ if(!assunto){$("msgSimulado").innerHTML='<span class="erro">Informe o assunto ou matéria específica das questões rápidas.</span>';return;}
+ jobSimulado={id:novoIdGeracao("rapidas"),tipo:"simulado",modo:"rapido",focoAssunto:assunto,
+  atualizadoEm:Date.now(),total,disciplinas:[{nome:assunto,topicos:[assunto]}],
+  concurso:$("simConcurso").value,cargo:$("simCargo").value,banca:$("simBanca").value,
+  nivel:analise?.nivel||"",area:analise?.area||"",tipoSel:analise?.tipo||"",
+  formato:$("simFormato").value,tema:temaAtual,questoes:[],proximo:0};
+ await salvarJob("simulado",jobSimulado);bannerRetomada();
+ return executarSimulado();}
+function salvarConfigSimulado(job){try{localStorage.setItem("em_ultimo_simulado",JSON.stringify({
+ concurso:job.concurso,cargo:job.cargo,banca:job.banca,formato:job.formato,total:job.total,
+ disciplinasTexto:$("simDisciplinas").value,tema:job.tema||temaAtual,
+ cronometro:$("simCronometro").checked}));}catch(e){}}
+function duplicarConfigSimulado(){
+ let cfg=null;try{cfg=JSON.parse(localStorage.getItem("em_ultimo_simulado")||"null");}catch(e){}
+ if(!cfg){$("msgSimulado").innerHTML='<span class="erro">Ainda não há simulado anterior neste aparelho para duplicar. Gere um simulado primeiro.</span>';return;}
+ $("simConcurso").value=cfg.concurso||$("simConcurso").value;
+ $("simBanca").value=cfg.banca||"";
+ if(!$("simCargo").value.trim())$("simCargo").value=cfg.cargo||"";
+ if(!$("simDisciplinas").value.trim())$("simDisciplinas").value=cfg.disciplinasTexto||"";
+ $("simFormato").value=["auto","a-e","a-d","certo-errado"].includes(cfg.formato)?cfg.formato:"auto";
+ const padroes=[10,20,30,50,60,80,100];
+ if(padroes.includes(cfg.total)){$("simQtd").value=String(cfg.total);}
+ else{$("simQtd").value="custom";$("simQtdCustom").value=cfg.total||40;}
+ qtdSimuladoMudou();
+ if(cfg.tema&&TEMAS[cfg.tema])escolherTema(cfg.tema);
+ $("simCronometro").checked=cfg.cronometro!==false;
+ $("msgSimulado").innerHTML='<span class="ok">Configuração do último simulado duplicada: banca, estilo, quantidade, concurso e tema reaproveitados. Troque o cargo ou o tema se quiser e toque em Gerar Simulado.</span>';
+ $("simCargo").scrollIntoView({behavior:"smooth",block:"center"});}
 
 let pdfJsPromise=null;
 function carregarPdfJs(){if(window.pdfjsLib)return Promise.resolve();
@@ -278,11 +387,7 @@ const d=await api({acao:"analisar-edital",token,texto:limpeza.texto});analise=d.
 $("msgAnalise").innerHTML='<span class="ok">Banca: '+esc(analise.banca)+" | "+esc(analise.concurso)+"</span>"+
 (d.ia?'<br><small>Análise feita por: '+esc(d.ia)+"</small>":"")+
 (limpeza.reducaoPercentual>0?'<br><small>Limpeza do edital: '+limpeza.caracteresOriginais.toLocaleString("pt-BR")+" → "+limpeza.caracteresFinais.toLocaleString("pt-BR")+" caracteres (-"+limpeza.reducaoPercentual+"%).</small>":"");
-$("cargos").innerHTML=analise.cargos.map((c,i)=>`<div class="card"><b>${esc(c.nome)}</b><br>
-Matérias conforme o edital: ${esc((c.disciplinas||[]).map(x=>x.nome).join(", "))}<br>
-<button onclick="gerar(${i})">Gerar apostila deste cargo</button>
-<button class="sec" onclick="simuladoDoCargo(${i})">Gerar simulado deste cargo</button></div>`).join("")+
-'<button onclick="gerarTodos()">Gerar apostilas de todos os cargos</button>';
+renderCargos();carregarHistorico();
 }catch(e){$("msgAnalise").innerHTML='<span class="erro">'+e.message+"</span>";}}
 async function gerar(i){
  const cargo=analise.cargos[i];
@@ -312,6 +417,7 @@ async function executarApostila(){
   apostilaAtual={concurso:an.concurso,cargo:cargo.nome,banca:an.banca,tema:job.tema||temaAtual,
    capitulos:job.capitulos.map(({indice,...resto})=>resto)};
   await api({acao:"salvar-apostila",token,concurso:an.concurso,cargo:cargo.nome,banca:an.banca,conteudo:apostilaAtual});
+  await registrarGeracao({tipo:"apostila",concurso:an.concurso,cargo:cargo.nome,banca:an.banca,quantidade:job.capitulos.length,chave:job.id});
   const feito=job;jobApostila=null;bannerRetomada();await apagarJob("apostila",feito);
   await saldo();listarSalvas();mostrar();
   $("msgAnalise").innerHTML='<span class="ok">Apostila completa gerada e salva.</span>';
@@ -323,6 +429,7 @@ async function executarApostila(){
  }}
 async function gerarTodos(){for(let i=0;i<analise.cargos.length;i++)await gerar(i);}
 async function listarSalvas(){try{const d=await api({acao:"listar-apostilas",token});
+apostilasSalvasCache=d.apostilas||[];if(analise)renderCargos();
 $("salvas").innerHTML=d.apostilas.length?d.apostilas.map(a=>
 `<p><span><b>${esc(a.cargo)}</b> — ${esc(a.concurso)}${papel==="master"&&a.usuario?"<br><small>Dono: "+esc(a.usuario)+"</small>":""}</span>
 <span><button class="sec" onclick="abrirSalva('${a.id}')">Abrir</button>
@@ -404,6 +511,7 @@ async function gerarSimulado(){
   concurso:$("simConcurso").value,cargo:$("simCargo").value,banca:$("simBanca").value,
   nivel:analise?.nivel||"",area:analise?.area||"",tipoSel:analise?.tipo||"",
   formato:$("simFormato").value,tema:temaAtual,questoes:[],proximo:0};
+ salvarConfigSimulado(jobSimulado);
  await salvarJob("simulado",jobSimulado);bannerRetomada();
  return executarSimulado();}
 async function retomarSimulado(){if(!jobSimulado)return;bannerRetomada();return executarSimulado();}
@@ -416,7 +524,8 @@ async function executarSimulado(){
    const d=await api({acao:"simulado-lote",token,concurso:job.concurso,cargo:job.cargo,
     banca:job.banca,nivel:job.nivel||"",area:job.area||"",tipo:job.tipoSel||"",
     disciplinas:job.disciplinas,quantidadeTotal:job.total,inicio,quantidadeLote:Math.min(10,job.total-inicio),
-    formato:job.formato,cobrarCredito:true,chaveCredito:job.id,geracaoId:job.id,
+    formato:job.formato,modo:job.modo||"simulado",focoAssunto:job.focoAssunto||"",
+    cobrarCredito:true,chaveCredito:job.id,geracaoId:job.id,
     evitar:job.questoes.map(q=>q.enunciado.slice(0,120))});
    job.formato=d.formato;
    const vistas=new Set(job.questoes.map(q=>normTxt(q.enunciado)));
@@ -426,10 +535,15 @@ async function executarSimulado(){
    await salvarJob("simulado",job);
    progresso("progSimulado",job.questoes.length,job.total);}
   simuladoAtual={concurso:job.concurso,cargo:job.cargo,banca:job.banca,
-   formato:job.formato,tema:job.tema||temaAtual,questoes:job.questoes};
+   formato:job.formato,tema:job.tema||temaAtual,questoes:job.questoes,
+   modo:job.modo||"simulado",focoAssunto:job.focoAssunto||""};
+  await registrarGeracao({tipo:job.modo==="rapido"?"questoes-rapidas":"simulado",
+   concurso:job.concurso,cargo:job.cargo,banca:job.banca,
+   disciplina:job.modo==="rapido"?(job.focoAssunto||""):"",
+   assunto:job.focoAssunto||"",quantidade:job.questoes.length,chave:job.id});
   const feito=job;jobSimulado=null;bannerRetomada();await apagarJob("simulado",feito);
   await saldo();mostrarSimulado();
-  $("msgSimulado").innerHTML='<span class="ok">Simulado gerado com '+simuladoAtual.questoes.length+' questões. Boa prova!</span>';
+  $("msgSimulado").innerHTML='<span class="ok">'+(simuladoAtual.modo==="rapido"?"Questões rápidas geradas":"Simulado gerado")+' com '+simuladoAtual.questoes.length+' questões. Boa prova!</span>';
  }catch(e){
   if(jobSimulado){jobSimulado.atualizadoEm=Date.now();await salvarJob("simulado",jobSimulado);}
   bannerRetomada();await saldo();
@@ -440,7 +554,7 @@ function resumoIAQuestoes(qs){const cont={};(qs||[]).forEach(q=>{const k=q.ia||"
  return Object.entries(cont).map(([k,v])=>k+" ("+v+")").join(" · ");}
 function letras(q){return q.alternativas.length===2?["C","E"]:["A","B","C","D","E"];}
 function mostrarSimulado(){$("simuladoArea").classList.remove("hide");
-$("simuladoTitulo").innerHTML="<b>"+esc(simuladoAtual.cargo)+"</b> — "+esc(simuladoAtual.concurso)+
+$("simuladoTitulo").innerHTML=(simuladoAtual.modo==="rapido"?"<b>Questões rápidas: "+esc(simuladoAtual.focoAssunto)+"</b> — ":"<b>"+esc(simuladoAtual.cargo)+"</b> — ")+esc(simuladoAtual.concurso)+
 " | Banca: "+esc(simuladoAtual.banca)+" | "+simuladoAtual.questoes.length+" questões"+
 "<br><small>Questões geradas por: "+esc(resumoIAQuestoes(simuladoAtual.questoes))+"</small>";
 $("resultadoSimulado").textContent="";$("gabaritoSimulado").innerHTML="";
@@ -463,7 +577,7 @@ $("resultadoSimulado").innerHTML="<b>Resultado: "+acertos+"/"+total+" ("+pct+"%)
 (pct>=70?" — ritmo de aprovação, continue revisando os erros.":pct>=50?" — bom caminho, revise os comentários das erradas.":" — revise a teoria das matérias com mais erros e refaça outro simulado.");
 $("gabaritoSimulado").innerHTML="<h3>Gabarito comentado</h3>"+simuladoAtual.questoes.map((q,i)=>
 `<p><b>${i+1}. ${letras(q)[q.correta]}</b> — ${esc(q.comentario)}</p>`).join("");}
-function htmlSimuladoPdf(){const t=TEMAS[temaAtual]||TEMAS.azul;const qs=simuladoAtual.questoes;
+function htmlSimuladoPdf(comGabarito=true){const t=TEMAS[temaAtual]||TEMAS.azul;const qs=simuladoAtual.questoes;
 let h=`<div style="background:${t.primaria};color:#fff;padding:26px;border-radius:8px;border-bottom:8px solid ${t.secundaria}">
 <p style="letter-spacing:2px;font-size:11px;margin:0">EDITALMASTER IA · SIMULADO PERSONALIZADO</p>
 <h1 style="color:#fff;margin:8px 0">Simulado — ${esc(simuladoAtual.cargo)}</h1>
@@ -478,13 +592,13 @@ h+=`<div style="page-break-before:always"></div><h2 style="color:${t.primaria};b
 <table style="width:100%;border-collapse:collapse">`+
 qs.map((q,i)=>`<tr><td style="border:1px solid #999;padding:6px;width:60px"><b>${i+1}</b></td>`+
 q.alternativas.map((a,k)=>`<td style="border:1px solid #999;padding:6px;text-align:center">${letras(q)[k]} ○</td>`).join("")+"</tr>").join("")+"</table>";
-h+=`<div style="page-break-before:always"></div><h2 style="color:${t.primaria};border-bottom:3px solid ${t.secundaria}">Gabarito comentado</h2>`+
-qs.map((q,i)=>`<p><b>${i+1}. ${letras(q)[q.correta]}</b> — ${esc(q.comentario)}</p>`).join("")+
-`<p style="font-size:11px">Gera apostila de qualquer concurso e cargo, com a banca identificada do edital: Neilton Brito da Silva — Todos os direitos reservados</p>`;
+if(comGabarito)h+=`<div style="page-break-before:always"></div><h2 style="color:${t.primaria};border-bottom:3px solid ${t.secundaria}">Gabarito comentado</h2>`+
+qs.map((q,i)=>`<p><b>${i+1}. ${letras(q)[q.correta]}</b> — ${esc(q.comentario)}</p>`).join("");
+h+=`<p style="font-size:11px">Gera apostila de qualquer concurso e cargo, com a banca identificada do edital: Neilton Brito da Silva — Todos os direitos reservados</p>`;
 return h;}
 function baixarPdfSimulado(){if(!simuladoAtual)return;const w=window.open("","_blank");
 w.document.write("<html><head><title>Simulado</title><style>@page{size:A4;margin:16mm}body{font-family:Arial,Helvetica,sans-serif;color:#111;line-height:1.5;font-size:12pt}</style></head><body>"+
-htmlSimuladoPdf()+"</body></html>");w.document.close();w.focus();setTimeout(()=>w.print(),500);}
+htmlSimuladoPdf($("simPdfTipo")?.value!=="limpa")+"</body></html>");w.document.close();w.focus();setTimeout(()=>w.print(),500);}
 renderTemas();
 api({acao:"master-status"}).then(d=>{if(!d.masterCriado)$("masterNovo").classList.remove("hide");}).catch(()=>{});
 if(token)abrir().catch(()=>sair());
