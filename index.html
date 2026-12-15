@@ -1,19 +1,48 @@
 <!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0b0f">
+<meta name="description" content="EditalMaster IA - gera apostila de qualquer concurso e cargo, com a banca identificada do edital.">
 <title>EditalMaster IA</title>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<link rel="preconnect" href="https://sjadsavlzitrobfqvpzi.supabase.co">
+<link rel="dns-prefetch" href="https://cdnjs.cloudflare.com">
 <style>
-*{box-sizing:border-box}body{margin:0;font-family:system-ui,Arial,sans-serif;background:#0b0b0f;color:#f5eeda}
-.wrap{max-width:980px;margin:auto;padding:16px}
-.card{background:#15151d;border:1px solid #c9a22755;border-radius:14px;padding:18px;margin:14px 0}
-h1{color:#e8c766}button{background:#c9a227;color:#111;border:0;border-radius:10px;padding:12px 18px;font-weight:700;cursor:pointer;margin:4px}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:#0b0b0f;color:#f5eeda;line-height:1.5;overflow-x:hidden}
+.wrap{width:100%;max-width:980px;margin:auto;padding:16px max(16px,env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+.card{background:#15151d;border:1px solid #c9a22755;border-radius:14px;padding:18px;margin:14px 0;overflow-wrap:break-word}
+h1{color:#e8c766;font-size:clamp(26px,6vw,40px);line-height:1.15;margin:8px 0}
+h2{font-size:clamp(20px,4.5vw,28px)}h3{font-size:clamp(16px,4vw,20px)}
+p{overflow-wrap:break-word}
+button{background:#c9a227;color:#111;border:0;border-radius:10px;padding:12px 18px;min-height:48px;font-size:16px;font-weight:700;cursor:pointer;margin:4px;touch-action:manipulation;max-width:100%;white-space:normal}
+button:active{transform:scale(.98)}
 button.sec{background:#26262f;color:#f5eeda;border:1px solid #c9a227}
-input,textarea{width:100%;padding:12px;border-radius:10px;border:1px solid #555;background:#0f0f14;color:#fff;margin:6px 0}
-.tabs button{opacity:.55}.tabs button.on{opacity:1}
-#creditos{position:fixed;top:10px;right:10px;background:#000;border:1px solid #c9a227;color:#e8c766;border-radius:10px;padding:8px 12px;font-weight:700;z-index:9}
-table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid #333;padding:8px;text-align:left}
-.erro{color:#ff9a9a}.ok{color:#9fe8b1}.hide{display:none}
+input,textarea,select{width:100%;max-width:100%;padding:12px;min-height:48px;border-radius:10px;border:1px solid #555;background:#0f0f14;color:#fff;margin:6px 0;font-size:16px;font-family:inherit}
+textarea{resize:vertical}
+input[type=file]{padding:10px}
+input[type=checkbox]{width:22px;height:22px;min-height:22px;vertical-align:middle;accent-color:#c9a227}
+label{display:block;margin:6px 0}
+.tabs{display:flex;gap:8px;flex-wrap:wrap}.tabs button{flex:1 1 140px;opacity:.55}.tabs button.on{opacity:1}
+#creditos{position:fixed;top:max(10px,env(safe-area-inset-top));right:max(10px,env(safe-area-inset-right));background:#000;border:1px solid #c9a227;color:#e8c766;border-radius:10px;padding:8px 12px;font-weight:700;z-index:9;font-size:15px}
+.table-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;border-radius:10px}
+table{width:100%;border-collapse:collapse;min-width:560px}td,th{border-bottom:1px solid #333;padding:8px;text-align:left;vertical-align:top}
+td button{padding:10px 12px;font-size:14px}
+.erro{color:#ff9a9a}.ok{color:#9fe8b1}.hide{display:none!important}
+#cargos .card{margin:10px 0}
+#salvas p{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;border-bottom:1px solid #333;padding:10px 0;margin:0}
+#conteudoApostila{overflow-wrap:break-word}#conteudoApostila img,#conteudoApostila table{max-width:100%}
+@media (max-width:640px){
+ .wrap{padding:12px max(12px,env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
+ .card{padding:14px;border-radius:12px}
+ button{width:100%;margin:6px 0}
+ .tabs button{width:auto;margin:0}
+ td button{width:auto;margin:4px 2px}
+ #salvas p button{width:auto}
+ #creditos{font-size:13px;padding:6px 10px}
+}
+@media (min-width:641px) and (max-width:1024px){.wrap{max-width:860px}}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}button:active{transform:none}}
 </style></head><body>
 <div id="creditos" class="hide">Créditos: <span id="saldo">∞</span></div>
 <div class="wrap">
@@ -22,9 +51,9 @@ table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid #333;pad
 <section id="login" class="card">
 <div class="tabs"><button id="tabSocio" class="on" onclick="aba('socio')">Sócio</button>
 <button id="tabMaster" onclick="aba('master')">Master</button></div>
-<div id="formSocio"><label>Usuário do sócio<input id="usuario"></label>
+<div id="formSocio"><label>Usuário do sócio<input id="usuario" autocomplete="username" autocapitalize="none"></label>
 <button onclick="entrarSocio()">ACESSAR PAINEL</button></div>
-<div id="formMaster" class="hide"><label>Senha Master<input id="senha" type="password"></label>
+<div id="formMaster" class="hide"><label>Senha Master<input id="senha" type="password" autocomplete="current-password"></label>
 <button onclick="entrarMaster()">ACESSAR PAINEL</button>
 <p id="masterNovo" class="hide">Primeiro acesso: a senha digitada será criada como senha Master.</p></div>
 <p id="msgLogin"></p></section>
@@ -73,11 +102,11 @@ await saldo();if(papel==="master")listarSocios();listarSalvas();}
 async function saldo(){try{const d=await api({acao:"meu-saldo",token});
 $("saldo").textContent=(papel==="master"||d.socio?.vitalicio)?"∞":(d.socio?.creditos??0);}catch(e){}}
 async function listarSocios(){const d=await api({acao:"gestao",op:"listar",token});
-$("listaSocios").innerHTML="<table><tr><th>Sócio/Usuário</th><th>Tipo</th><th>Créditos</th><th>Status</th><th>Ações</th></tr>"+
+$("listaSocios").innerHTML='<div class="table-wrap"><table><tr><th>Sócio/Usuário</th><th>Tipo</th><th>Créditos</th><th>Status</th><th>Ações</th></tr>'+
 d.socios.map(s=>`<tr><td>${s.nome}<br>${s.usuario}</td><td>${s.vitalicio?"Vitalício":"Créditos"}</td><td>${s.vitalicio?"∞":s.creditos}</td><td>${s.ativo?"Ativo":"Bloqueado"}</td>
 <td><button class="sec" onclick="editarSocio('${s.usuario}')">Editar créditos</button>
 <button class="sec" onclick="alternar('${s.usuario}',${!s.ativo})">${s.ativo?"Bloquear":"Reativar"}</button>
-<button class="sec" onclick="excluirSocio('${s.usuario}')">Excluir</button></td></tr>`).join("")+"</table>";}
+<button class="sec" onclick="excluirSocio('${s.usuario}')">Excluir</button></td></tr>`).join("")+"</table></div>";}
 async function adicionarSocio(){try{await api({acao:"gestao",op:"adicionar",token,nome:$("novoNome").value,
 usuario:$("novoUsuario").value,creditos:$("novoCreditos").value,vitalicio:$("novoVitalicio").checked});listarSocios();}catch(e){alert(e.message);}}
 async function editarSocio(u){const c=prompt("Créditos de "+u+":");if(c===null)return;
@@ -85,8 +114,15 @@ await api({acao:"gestao",op:"editar",token,usuario:u,creditos:c});listarSocios()
 async function alternar(u,ativo){await api({acao:"gestao",op:"editar",token,usuario:u,ativo});listarSocios();}
 async function excluirSocio(u){if(!confirm("Excluir "+u+"?"))return;
 await api({acao:"gestao",op:"excluir",token,usuario:u});listarSocios();}
+let pdfJsPromise=null;
+function carregarPdfJs(){if(window.pdfjsLib)return Promise.resolve();
+if(!pdfJsPromise)pdfJsPromise=new Promise((ok,erro)=>{const sc=document.createElement("script");
+sc.src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js";sc.async=true;
+sc.onload=ok;sc.onerror=()=>erro(new Error("Não consegui carregar o leitor de PDF. Confira a internet e tente de novo."));
+document.head.appendChild(sc);});return pdfJsPromise;}
 async function lerArquivo(f){if(f.name.toLowerCase().endsWith(".txt"))return await f.text();
 const buf=await f.arrayBuffer();
+await carregarPdfJs();
 pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
 const pdf=await pdfjsLib.getDocument({data:buf}).promise;let texto="";
 for(let i=1;i<=pdf.numPages;i++){const p=await pdf.getPage(i);const c=await p.getTextContent();
