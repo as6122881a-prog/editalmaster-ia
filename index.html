@@ -59,6 +59,7 @@ td button{padding:10px 12px;font-size:14px}
 #cronometro{font-size:22px;font-weight:800;color:#e8c766}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 @media (max-width:640px){.grid2{grid-template-columns:1fr}.tema{flex:1 1 42%}}
+.badge.sugerida{background:#ede9fe;color:#5b21b6;border:1px solid #c4b5fd}
 .badge{display:inline-block;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:800;margin:2px 4px 2px 0;vertical-align:middle}
 .prio-alta{background:#5b1111;color:#ffd7d7;border:1px solid #c0392b}
 .prio-base{background:#10243e;color:#cfe3ff;border:1px solid #3b82f6}
@@ -397,12 +398,14 @@ function renderCargos(){if(!analise)return;
    ((d.topicosPrioritarios||[]).length?`<br><small><b>Assuntos que mais tendem a cair:</b> ${esc(d.topicosPrioritarios.join(" · "))}</small>`:"")+
    `<br><button class="sec" onclick="questoesRapidasDaDisciplina(${i},${j})">Questões rápidas desta matéria</button></div>`;}).join("");
   return `<div class="card"><b>${esc(c.nome)}</b>`+
+  (c.materiasSugeridas?' <span class="badge sugerida">✨ Matérias sugeridas pela IA</span>':"")+
   (ap?' <span class="badge ja-gerado">✓ Apostila já gerada</span>':"")+
   (si?' <span class="badge ja-gerado">✓ Simulado já gerado</span>':"")+
-  `<br><small>Matérias conforme o edital, em ordem de prioridade de estudo:</small>${discs}`+
+  (c.materiasSugeridas?`<br><small>${esc(c.avisoMaterias||"Matérias sugeridas pela IA com base no cargo e nas atribuições do edital (o documento não traz grade programática explícita). Use como roteiro de estudo: apostilas, questões rápidas e simulados podem ser gerados normalmente a partir delas.")}</small>`:"")+
+  `<br><small>${c.materiasSugeridas?"Matérias sugeridas, em ordem de prioridade de estudo estimada:":"Matérias conforme o edital, em ordem de prioridade de estudo:"}</small>${discs}`+
   `<button onclick="gerar(${i})">Gerar apostila deste cargo</button>
    <button class="sec" onclick="simuladoDoCargo(${i})">Gerar simulado deste cargo</button></div>`;}).join("")+
- '<p><small><b>Prioridade de estudo estimada</b> pelo perfil da banca, do cargo e do conteúdo programático — não é percentual oficial de cobrança, salvo o selo “Edital:” quando o próprio edital traz peso ou quantidade de questões. Os selos ✓ mostram o que a sua conta já gerou, para não gerar duplicado sem querer.</small></p>'+
+ '<p><small><b>Prioridade de estudo estimada</b> pelo perfil da banca, do cargo e do conteúdo programático — não é percentual oficial de cobrança, salvo o selo “Edital:” quando o próprio edital traz peso ou quantidade de questões. Os selos ✓ mostram o que a sua conta já gerou, para não gerar duplicado sem querer. O selo ✨ indica matérias sugeridas pela IA quando o edital não traz grade programática explícita — é roteiro de estudo baseado no cargo e nas atribuições, não grade oficial.</small></p>'+
  '<button onclick="gerarTodos()">Gerar apostilas de todos os cargos</button>';
  const dl=$("listaAssuntos");if(dl)dl.innerHTML=[...assuntos].map(x=>`<option value="${esc(x)}">`).join("");}
 function questoesRapidasDaDisciplina(i,j){const c=analise.cargos[i],d=(c.disciplinas||[])[j];if(!d)return;
@@ -462,6 +465,7 @@ if(limpeza.reducaoPercentual>0)$("msgAnalise").textContent="Edital limpo: removi
 const d=await api({acao:"analisar-edital",token,texto:limpeza.texto});analise=d.analise;
 $("msgAnalise").innerHTML='<span class="ok">Banca: '+esc(analise.banca)+" | "+esc(analise.concurso)+"</span>"+
 (d.ia?'<br><small>Análise feita por: '+esc(d.ia)+"</small>":"")+
+(analise.temMateriasSugeridas?'<br><small>✨ Este edital não traz grade de matérias explícita em um ou mais cargos: as matérias foram sugeridas pela IA com base no cargo e nas atribuições. Você pode gerar apostilas, questões rápidas e simulados normalmente.</small>':"")+
 (limpeza.reducaoPercentual>0?'<br><small>Limpeza do edital: '+limpeza.caracteresOriginais.toLocaleString("pt-BR")+" → "+limpeza.caracteresFinais.toLocaleString("pt-BR")+" caracteres (-"+limpeza.reducaoPercentual+"%).</small>":"");
 renderCargos();carregarHistorico();salvarEstadoConta();
 }catch(e){salvarEstadoConta();
