@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- EditalMaster IA v22: telas reorganizadas em categorias, mesma logica -->
+<!-- EditalMaster IA v23: excluir analise e cargos recolhidos, mesma logica -->
 <html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0b0b0f">
@@ -33,6 +33,15 @@ table{width:100%;border-collapse:collapse;min-width:560px}td,th{border-bottom:1p
 td button{padding:10px 12px;font-size:14px}
 .erro{color:#ff9a9a}.ok{color:#9fe8b1}.hide{display:none!important}
 #cargos .card{margin:10px 0}
+#cargos details.cargo-card{padding:0;overflow:hidden}
+#cargos details.cargo-card>summary{cursor:pointer;list-style:none;padding:16px 18px;min-height:48px}
+#cargos details.cargo-card>summary::-webkit-details-marker{display:none}
+#cargos details.cargo-card>summary .abrir-cargo{display:block;color:#e8c766;font-weight:800;margin-top:6px}
+#cargos details.cargo-card>summary .abrir-cargo::before{content:"▸ "}
+#cargos details.cargo-card[open]>summary .abrir-cargo::before{content:"▾ "}
+#cargos .cargo-corpo{padding:0 18px 18px;border-top:1px solid #333}
+#cargos details.nota-prioridade{margin:10px 0}
+#cargos details.nota-prioridade>summary{cursor:pointer;color:#e8c766;font-weight:700;min-height:48px;padding:10px 0}
 #salvas p{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;border-bottom:1px solid #333;padding:10px 0;margin:0}
 #conteudoApostila{overflow-wrap:break-word}#conteudoApostila img,#conteudoApostila table{max-width:100%}
 @media (max-width:640px){
@@ -135,10 +144,11 @@ td button{padding:10px 12px;font-size:14px}
 <div class="card"><h2>Editais</h2>
 <h3>Nova apostila</h3>
 <p>Anexe o edital em PDF/TXT ou cole o texto. A IA identifica banca, cargos e matérias de cada cargo sem misturar.</p>
-<input id="arquivo" type="file">
-<textarea id="textoEdital" rows="6" placeholder="Ou cole aqui o texto do edital"></textarea>
+<input id="arquivo" type="file" onchange="atualizarBotaoExcluirAnalise()">
+<textarea id="textoEdital" rows="6" placeholder="Ou cole aqui o texto do edital" oninput="atualizarBotaoExcluirAnalise()"></textarea>
 <h3>Tema de cores da apostila</h3><div class="temas" data-temas></div>
 <button onclick="analisar()">Analisar edital</button>
+<button id="btnExcluirAnalise" class="excluir hide" onclick="excluirAnalise()">Excluir análise</button>
 <div id="progApostila" class="progresso hide"><div></div></div>
 <p id="msgAnalise"></p><div id="retomadaApostila"></div><div id="cargos"></div></div>
 </div>
@@ -229,6 +239,7 @@ function definirConta(c){contaAtual=c||"";if(contaAtual)localStorage.setItem("em
 ["em_progresso_apostila","em_progresso_simulado","em_ultimo_simulado"].forEach(k=>{try{localStorage.removeItem(k);}catch(e){}});
 let analise=null,apostilaAtual=null,simuladoAtual=null,simDisciplinasEstruturadas=null,timerSim=null,segundosSim=0;
 let historicoGeracoes=[],apostilasSalvasCache=[];
+let cargosAbertos=new Set();
 const $=id=>document.getElementById(id);
 const TEMAS={
  azul:{nome:"Azul Marinho Executivo",primaria:"#10243e",secundaria:"#1a9e8f",claro:"#e8f0fe",destaque:"#e6f4f1"},
@@ -298,6 +309,7 @@ $("painel").classList.add("hide");$("login").classList.remove("hide");$("credito
 // chave da conta anterior: ao entrar de novo nela, só ela vê o próprio estado.
 function limparEstadoTrabalho(){
  analise=null;apostilaAtual=null;simuladoAtual=null;simDisciplinasEstruturadas=null;
+ cargosAbertos=new Set();
  jobApostila=null;jobSimulado=null;historicoGeracoes=[];apostilasSalvasCache=[];
  clearInterval(timerSim);segundosSim=0;
  ["textoEdital","simConcurso","simCargo","simBanca","simDisciplinas","rapAssunto"].forEach(id=>{const el=$(id);if(el)el.value="";});
@@ -307,7 +319,8 @@ function limparEstadoTrabalho(){
  $("msgAnalise").innerHTML="";$("msgSimulado").innerHTML="";$("msgSalvas").innerHTML="";
  $("salvas").innerHTML="";$("listaSocios").innerHTML="";$("listaAssuntos").innerHTML="";
  $("simuladoArea").classList.add("hide");$("leitura").classList.add("hide");
- $("progApostila").classList.add("hide");$("progSimulado").classList.add("hide");}
+ $("progApostila").classList.add("hide");$("progSimulado").classList.add("hide");
+ atualizarBotaoExcluirAnalise();}
 function prepararTrocaConta(nova){if(contaAtual&&contaAtual!==nova)salvarEstadoConta();
  limparEstadoTrabalho();definirConta(nova);}
 function salvarEstadoConta(){if(!contaAtual)return;
@@ -320,7 +333,7 @@ function salvarEstadoConta(){if(!contaAtual)return;
 function carregarEstadoConta(){if(!contaAtual)return;
  temaAtual=localStorage.getItem(chaveConta("tema"))||"azul";if(!TEMAS[temaAtual])temaAtual="azul";
  let e=null;try{e=JSON.parse(localStorage.getItem(chaveConta("estado"))||"null");}catch(x){}
- if(!e)return;
+ if(!e){atualizarBotaoExcluirAnalise();return;}
  $("textoEdital").value=e.textoEdital||"";
  if(e.analise&&Array.isArray(e.analise.cargos)&&e.analise.cargos.length)analise=e.analise;
  simDisciplinasEstruturadas=e.simDisciplinasEstruturadas||null;
@@ -333,7 +346,8 @@ function carregarEstadoConta(){if(!contaAtual)return;
  $("rapAssunto").value=sim.rapAssunto||"";if(sim.rapQtd)$("rapQtd").value=sim.rapQtd;
  qtdSimuladoMudou();
  if(analise){$("msgAnalise").innerHTML='<span class="ok">Banca: '+esc(analise.banca)+" | "+esc(analise.concurso)+'</span><br><small>Edital analisado nesta conta, restaurado neste aparelho.</small>';
-  renderCargos();}}
+  renderCargos();}
+ atualizarBotaoExcluirAnalise();}
 async function abrir(){
  try{const me=await api({acao:"meu-saldo",token});
   const contaServidor=me.papel==="master"?"master":"socio:"+String(me.socio?.usuario||me.usuario||"").toLowerCase();
@@ -460,7 +474,49 @@ function jaGerado(tipo,concurso,cargo,disciplina){
  if(tipo==="apostila"&&apostilasSalvasCache.some(a=>normTxt(a.concurso)===nc&&normTxt(a.cargo)===nca))return true;
  return historicoGeracoes.some(g=>g.tipo===tipo&&normTxt(g.concurso)===nc&&normTxt(g.cargo)===nca&&
   (!nd||normTxt(g.disciplina)===nd||normTxt(g.assunto)===nd));}
-function renderCargos(){if(!analise)return;
+function atualizarBotaoExcluirAnalise(){
+ const b=$("btnExcluirAnalise");if(!b)return;
+ const temAnalise=!!(analise&&Array.isArray(analise.cargos)&&analise.cargos.length);
+ const temTexto=!!($("textoEdital")&&$("textoEdital").value.trim());
+ const temArquivo=!!($("arquivo")&&$("arquivo").files&&$("arquivo").files.length);
+ b.classList.toggle("hide",!(temAnalise||temTexto||temArquivo));}
+function cargoAlternou(i,aberto){if(aberto)cargosAbertos.add(i);else cargosAbertos.delete(i);}
+async function excluirAnalise(){
+ const temAnalise=!!(analise&&Array.isArray(analise.cargos)&&analise.cargos.length);
+ const temTexto=!!($("textoEdital")&&$("textoEdital").value.trim());
+ const temArquivo=!!($("arquivo")&&$("arquivo").files&&$("arquivo").files.length);
+ if(!temAnalise&&!temTexto&&!temArquivo){atualizarBotaoExcluirAnalise();return;}
+ if(!confirm("Excluir a análise deste edital nesta conta? Isso limpa o edital anexado/colado, os cargos e matérias exibidos e a retomada ligada a esta análise. Apostilas salvas, créditos e sócios não serão apagados."))return;
+ const botao=$("btnExcluirAnalise");if(botao)botao.disabled=true;
+ try{
+  const concursoAtual=analise?normTxt(analise.concurso):"";
+  const bancaAtual=analise?normTxt(analise.banca):"";
+  const cargosAtuais=analise?(analise.cargos||[]).map(c=>normTxt(c.nome)):[];
+  const ligadaAAnalise=job=>{
+   if(!job||!temAnalise)return false;
+   const concursoJob=normTxt(job.analise?.concurso||job.concurso);
+   const cargoJob=normTxt(job.cargo?.nome||job.cargo);
+   return (!!concursoAtual&&concursoJob===concursoAtual)||(!!cargoJob&&cargosAtuais.includes(cargoJob));};
+  const apagarApostila=ligadaAAnalise(jobApostila)?jobApostila:null;
+  const apagarSimulado=ligadaAAnalise(jobSimulado)?jobSimulado:null;
+  if(apagarApostila)jobApostila=null;
+  if(apagarSimulado)jobSimulado=null;
+  if(temAnalise){
+   if(normTxt($("simConcurso").value)===concursoAtual)$("simConcurso").value="";
+   if(normTxt($("simBanca").value)===bancaAtual)$("simBanca").value="";
+   if(cargosAtuais.includes(normTxt($("simCargo").value))){
+    $("simCargo").value="";$("simDisciplinas").value="";$("rapAssunto").value="";
+    simDisciplinasEstruturadas=null;}
+   const dl=$("listaAssuntos");if(dl)dl.innerHTML="";}
+  analise=null;cargosAbertos=new Set();
+  $("textoEdital").value="";const arq=$("arquivo");if(arq)arq.value="";
+  $("cargos").innerHTML="";$("progApostila").classList.add("hide");
+  bannerRetomada();salvarEstadoConta();atualizarResumoInicio();atualizarBotaoExcluirAnalise();
+  $("msgAnalise").innerHTML='<span class="ok">Análise excluída nesta conta. Anexe ou cole outro edital para analisar.</span>';
+  if(apagarApostila)await apagarJob("apostila",apagarApostila);
+  if(apagarSimulado)await apagarJob("simulado",apagarSimulado);
+ }finally{if(botao)botao.disabled=false;atualizarBotaoExcluirAnalise();}}
+function renderCargos(){if(!analise){$("cargos").innerHTML="";atualizarBotaoExcluirAnalise();return;}
  const assuntos=new Set();
  $("cargos").innerHTML=analise.cargos.map((c,i)=>{
   const ap=jaGerado("apostila",analise.concurso,c.nome);
@@ -477,18 +533,20 @@ function renderCargos(){if(!analise)return;
    `<br><button class="sec" onclick="questoesRapidasDaDisciplina(${i},${j})">Questões rápidas desta matéria</button></div>`;}).join("");
   const detalhes=[c.codigo?"Código "+c.codigo:"",c.vagas?c.vagas+" vagas":"",c.escolaridade||"",
    c.cargaHoraria||"",c.remuneracao||"",c.taxa?"Taxa "+c.taxa:""].filter(Boolean).join(" · ");
-  return `<div class="card"><b>${esc(c.nome)}</b>`+
+  const qtdDisc=(c.disciplinas||[]).length;
+  return `<details class="card cargo-card" ontoggle="cargoAlternou(${i},this.open)"${cargosAbertos.has(i)?" open":""}><summary><b>${esc(c.nome)}</b>`+
   (detalhes?`<br><small>${esc(detalhes)}</small>`:"")+
   (c.materiasSugeridas?' <span class="badge sugerida">✨ Matérias sugeridas pela IA</span>':"")+
   (ap?' <span class="badge ja-gerado">✓ Apostila já gerada</span>':"")+
   (si?' <span class="badge ja-gerado">✓ Simulado já gerado</span>':"")+
-  (c.materiasSugeridas?`<br><small>${esc(c.avisoMaterias||"Matérias sugeridas pela IA com base no cargo e nas atribuições do edital (o documento não traz grade programática explícita). Use como roteiro de estudo: apostilas, questões rápidas e simulados podem ser gerados normalmente a partir delas.")}</small>`:"")+
-  `<br><small>${c.materiasSugeridas?"Matérias sugeridas, em ordem de prioridade de estudo estimada:":"Matérias conforme o edital, em ordem de prioridade de estudo:"}</small>${discs}`+
+  `<span class="abrir-cargo">${qtdDisc} matéria(s) — toque para ${cargosAbertos.has(i)?"fechar":"abrir"}</span></summary><div class="cargo-corpo">`+
+  (c.materiasSugeridas?`<p><small>${esc(c.avisoMaterias||"Matérias sugeridas pela IA com base no cargo e nas atribuições do edital (o documento não traz grade programática explícita). Use como roteiro de estudo: apostilas, questões rápidas e simulados podem ser gerados normalmente a partir delas.")}</small></p>`:"")+
+  `<p><small>${c.materiasSugeridas?"Matérias sugeridas, em ordem de prioridade de estudo estimada:":"Matérias conforme o edital, em ordem de prioridade de estudo:"}</small></p>${discs}`+
   `<button onclick="gerar(${i})">Gerar apostila deste cargo</button>
-   <button class="sec" onclick="simuladoDoCargo(${i})">Gerar simulado deste cargo</button></div>`;}).join("")+
- '<p><small><b>Prioridade de estudo estimada</b> pelo perfil da banca, do cargo e do conteúdo programático — não é percentual oficial de cobrança, salvo o selo “Edital:” quando o próprio edital traz peso ou quantidade de questões. Os selos ✓ mostram o que a sua conta já gerou, para não gerar duplicado sem querer. O selo ✨ indica matérias sugeridas pela IA quando o edital não traz grade programática explícita — é roteiro de estudo baseado no cargo e nas atribuições, não grade oficial.</small></p>'+
+   <button class="sec" onclick="simuladoDoCargo(${i})">Gerar simulado deste cargo</button></div></details>`;}).join("")+
+ '<details class="nota-prioridade"><summary>Como funcionam as prioridades e os selos</summary><p><small><b>Prioridade de estudo estimada</b> pelo perfil da banca, do cargo e do conteúdo programático — não é percentual oficial de cobrança, salvo o selo “Edital:” quando o próprio edital traz peso ou quantidade de questões. Os selos ✓ mostram o que a sua conta já gerou, para não gerar duplicado sem querer. O selo ✨ indica matérias sugeridas pela IA quando o edital não traz grade programática explícita — é roteiro de estudo baseado no cargo e nas atribuições, não grade oficial.</small></p></details>'+
  '<button onclick="gerarTodos()">Gerar apostilas de todos os cargos</button>';
- const dl=$("listaAssuntos");if(dl)dl.innerHTML=[...assuntos].map(x=>`<option value="${esc(x)}">`).join("");atualizarResumoInicio();}
+ const dl=$("listaAssuntos");if(dl)dl.innerHTML=[...assuntos].map(x=>`<option value="${esc(x)}">`).join("");atualizarResumoInicio();atualizarBotaoExcluirAnalise();}
 function questoesRapidasDaDisciplina(i,j){const c=analise.cargos[i],d=(c.disciplinas||[])[j];if(!d)return;
  simuladoDoCargo(i);
  $("rapAssunto").value=d.nome;
@@ -544,7 +602,7 @@ function textoProgramatico(texto){
  const marcadores=["conteúdos programáticos","conteudos programaticos","conteúdo programático","conteudo programatico","programa de prova","conteúdo das provas"];
  let ini=-1;for(const m of marcadores){const pos=k.lastIndexOf(m);if(pos>ini&&texto.length-pos>1500)ini=pos;}
  return ini<0?texto:texto.slice(Math.max(0,ini-200),ini+240000);}
-async function analisar(){try{$("msgAnalise").textContent="Lendo o edital inteiro e identificando todos os cargos...";
+async function analisar(){try{atualizarBotaoExcluirAnalise();$("msgAnalise").textContent="Lendo o edital inteiro e identificando todos os cargos...";
 let textoBruto=$("textoEdital").value.trim();const f=$("arquivo").files[0];if(f)textoBruto=await lerArquivo(f);
 const limpeza=limparTextoEdital(textoBruto);
 const d=await api({acao:"analisar-edital",token,texto:limpeza.texto});analise=d.analise;
@@ -571,13 +629,14 @@ if(analise.pendenteDisciplinas&&Array.isArray(analise.cargos)){
   salvarEstadoConta();}
  analise.pendenteDisciplinas=false;
  analise.temMateriasSugeridas=analise.cargos.some(c=>c.materiasSugeridas);}
+cargosAbertos=new Set();
 $("msgAnalise").innerHTML='<span class="ok">Banca: '+esc(analise.banca)+" | "+esc(analise.concurso)+"</span>"+
 '<br><small>'+analise.cargos.length+' cargo(s) identificado(s) com as matérias de cada um.</small>'+
 (d.ia?'<br><small>Análise feita por: '+esc(d.ia)+"</small>":"")+
 (analise.temMateriasSugeridas?'<br><small>✨ Este edital não traz grade de matérias explícita em um ou mais cargos: as matérias foram sugeridas pela IA com base no cargo e nas atribuições. Você pode gerar apostilas, questões rápidas e simulados normalmente.</small>':"")+
 (limpeza.reducaoPercentual>0?"<br><small>Limpeza do edital: "+limpeza.caracteresOriginais.toLocaleString("pt-BR")+" para "+limpeza.caracteresFinais.toLocaleString("pt-BR")+" caracteres, preservando o conteúdo programático.</small>":"");
 renderCargos();carregarHistorico();salvarEstadoConta();
-}catch(e){salvarEstadoConta();
+}catch(e){salvarEstadoConta();atualizarBotaoExcluirAnalise();
  $("msgAnalise").innerHTML='<span class="erro">'+esc(mensagemLimite(e))+"</span>"+
  (ehLimiteIA(e)?"<br>O texto do edital ficou salvo nesta conta. Aguarde alguns minutos e toque em <b>Analisar edital</b> de novo.":"");}}
 async function gerar(i){
