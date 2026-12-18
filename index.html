@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- EditalMaster IA v23: excluir analise e cargos recolhidos, mesma logica -->
+<!-- EditalMaster IA v26: timeout de analise com botao Trocar IA e continuar do salvo, mesma logica -->
 <html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0b0b0f">
@@ -150,7 +150,7 @@ td button{padding:10px 12px;font-size:14px}
 <button onclick="analisar()">Analisar edital</button>
 <button id="btnExcluirAnalise" class="excluir hide" onclick="excluirAnalise()">Excluir análise</button>
 <div id="progApostila" class="progresso hide"><div></div></div>
-<p id="msgAnalise"></p><div id="retomadaApostila"></div><div id="cargos"></div></div>
+<p id="msgAnalise"></p><div id="trocarIAAnalise"></div><div id="retomadaApostila"></div><div id="cargos"></div></div>
 </div>
 <div id="viewSimulados" class="view hide">
 <div class="card"><h2>Simulados</h2>
@@ -239,6 +239,7 @@ function definirConta(c){contaAtual=c||"";if(contaAtual)localStorage.setItem("em
 ["em_progresso_apostila","em_progresso_simulado","em_ultimo_simulado"].forEach(k=>{try{localStorage.removeItem(k);}catch(e){}});
 let analise=null,apostilaAtual=null,simuladoAtual=null,simDisciplinasEstruturadas=null,timerSim=null,segundosSim=0;
 let historicoGeracoes=[],apostilasSalvasCache=[];
+let progressoAnalise=null; // v26: análise em andamento salva por conta
 let cargosAbertos=new Set();
 const $=id=>document.getElementById(id);
 const TEMAS={
@@ -257,11 +258,20 @@ function progresso(id,atual,total){const box=$(id);if(!box)return;box.classList.
 const pct=total?Math.round(atual/total*100):0;const bar=box.firstElementChild;
 bar.style.width=pct+"%";bar.textContent=pct+"% ("+atual+"/"+total+")";
 if(atual>=total)setTimeout(()=>box.classList.add("hide"),2500);}
-async function api(body){const r=await fetch(SUPABASE_URL+"/functions/v1/gerar-apostila",{method:"POST",
+async function api(body){const ctrl=("AbortController" in window)?new AbortController():null;
+const timer=ctrl?setTimeout(()=>ctrl.abort(),115000):null;let r;
+try{r=await fetch(SUPABASE_URL+"/functions/v1/gerar-apostila",{method:"POST",
 headers:{"Content-Type":"application/json","apikey":SUPABASE_KEY,"Authorization":"Bearer "+SUPABASE_KEY},
-body:JSON.stringify(body)});const d=await r.json().catch(()=>({ok:false,message:"Erro de conexão."}));
+body:JSON.stringify(body),signal:ctrl?ctrl.signal:undefined});}
+catch(e){const t=/abort|timed out|timeout|signal/i.test(String(e&&e.name||"")+" "+String(e&&e.message||e));
+ const erro=new Error(t?"Uma IA demorou demais e o tempo esgotou nesta etapa. O que já foi analisado ficou salvo e nenhum crédito foi cobrado: toque em Trocar IA e continuar."
+  :"Erro de conexão. O progresso ficou salvo nesta conta: toque em Trocar IA e continuar ou tente de novo.");
+ erro.erro=t?"timeout_ia":"conexao";erro.status=t?504:0;erro.podeTrocarIA=true;throw erro;}
+finally{if(timer)clearTimeout(timer);}
+const d=await r.json().catch(()=>({ok:false,message:"Erro de conexão."}));
 if(!d.ok){const e=new Error(d.message||"Algo deu errado. Tente de novo.");
-e.erro=d.erro||"";e.status=r.status;throw e;}return d;}
+e.erro=d.erro||"";e.status=r.status;e.tentativasIA=d.tentativasIA||[];
+e.podeTrocarIA=!!d.podeTrocarIA;throw e;}return d;}
 function aba(a){$("tabSocio").classList.toggle("on",a==="socio");$("tabMaster").classList.toggle("on",a==="master");
 $("formSocio").classList.toggle("hide",a!=="socio");$("formMaster").classList.toggle("hide",a!=="master");}
 // v22: apenas organizacao visual em categorias. Nenhuma regra, dado ou fluxo
@@ -308,14 +318,14 @@ $("painel").classList.add("hide");$("login").classList.remove("hide");$("credito
 // Limpa memória e tela do estado de trabalho. Não apaga o que está salvo na
 // chave da conta anterior: ao entrar de novo nela, só ela vê o próprio estado.
 function limparEstadoTrabalho(){
- analise=null;apostilaAtual=null;simuladoAtual=null;simDisciplinasEstruturadas=null;
+ analise=null;progressoAnalise=null;apostilaAtual=null;simuladoAtual=null;simDisciplinasEstruturadas=null;
  cargosAbertos=new Set();
  jobApostila=null;jobSimulado=null;historicoGeracoes=[];apostilasSalvasCache=[];
  clearInterval(timerSim);segundosSim=0;
  ["textoEdital","simConcurso","simCargo","simBanca","simDisciplinas","rapAssunto"].forEach(id=>{const el=$(id);if(el)el.value="";});
  const arq=$("arquivo");if(arq)arq.value="";
  $("simQtd").value="10";$("simFormato").value="auto";$("rapQtd").value="5";qtdSimuladoMudou();
- $("cargos").innerHTML="";$("retomadaApostila").innerHTML="";$("retomadaSimulado").innerHTML="";
+ $("cargos").innerHTML="";const tIA=$("trocarIAAnalise");if(tIA)tIA.innerHTML="";$("retomadaApostila").innerHTML="";$("retomadaSimulado").innerHTML="";
  $("msgAnalise").innerHTML="";$("msgSimulado").innerHTML="";$("msgSalvas").innerHTML="";
  $("salvas").innerHTML="";$("listaSocios").innerHTML="";$("listaAssuntos").innerHTML="";
  $("simuladoArea").classList.add("hide");$("leitura").classList.add("hide");
@@ -325,7 +335,7 @@ function prepararTrocaConta(nova){if(contaAtual&&contaAtual!==nova)salvarEstadoC
  limparEstadoTrabalho();definirConta(nova);}
 function salvarEstadoConta(){if(!contaAtual)return;
  try{localStorage.setItem(chaveConta("estado"),JSON.stringify({
-  textoEdital:$("textoEdital").value,analise,
+  textoEdital:$("textoEdital").value,analise,progressoAnalise,
   sim:{concurso:$("simConcurso").value,cargo:$("simCargo").value,banca:$("simBanca").value,
    disciplinas:$("simDisciplinas").value,qtd:$("simQtd").value,qtdCustom:$("simQtdCustom").value,
    formato:$("simFormato").value,cronometro:$("simCronometro").checked,rapAssunto:$("rapAssunto").value,rapQtd:$("rapQtd").value},
@@ -336,6 +346,7 @@ function carregarEstadoConta(){if(!contaAtual)return;
  if(!e){atualizarBotaoExcluirAnalise();return;}
  $("textoEdital").value=e.textoEdital||"";
  if(e.analise&&Array.isArray(e.analise.cargos)&&e.analise.cargos.length)analise=e.analise;
+ progressoAnalise=(e.progressoAnalise&&e.progressoAnalise.textoLimpo)?e.progressoAnalise:null;
  simDisciplinasEstruturadas=e.simDisciplinasEstruturadas||null;
  const sim=e.sim||{};
  $("simConcurso").value=sim.concurso||"";$("simCargo").value=sim.cargo||"";
@@ -345,8 +356,12 @@ function carregarEstadoConta(){if(!contaAtual)return;
  $("simCronometro").checked=sim.cronometro!==false;
  $("rapAssunto").value=sim.rapAssunto||"";if(sim.rapQtd)$("rapQtd").value=sim.rapQtd;
  qtdSimuladoMudou();
- if(analise){$("msgAnalise").innerHTML='<span class="ok">Banca: '+esc(analise.banca)+" | "+esc(analise.concurso)+'</span><br><small>Edital analisado nesta conta, restaurado neste aparelho.</small>';
+ if(analise&&!analise.pendenteDisciplinas){$("msgAnalise").innerHTML='<span class="ok">Banca: '+esc(analise.banca)+" | "+esc(analise.concurso)+'</span><br><small>Edital analisado nesta conta, restaurado neste aparelho.</small>';
   renderCargos();}
+ else if(progressoAnalise){const feitos=progressoAnalise.analiseParcial?progressoAnalise.analiseParcial.cargos.filter(c=>(c.disciplinas||[]).length).length:0;
+  const total=progressoAnalise.analiseParcial?progressoAnalise.analiseParcial.cargos.length:0;
+  $("msgAnalise").innerHTML='<span class="erro">Análise interrompida salva nesta conta'+(total?" ("+feitos+" de "+total+" cargo(s) com matérias prontas)":"")+'.</span><br>Toque em <b>Trocar IA e continuar</b> para seguir do ponto salvo, sem recomeçar e sem cobrança de crédito.';
+  mostrarBotaoTrocarIA();if(analise)renderCargos();}
  atualizarBotaoExcluirAnalise();}
 async function abrir(){
  try{const me=await api({acao:"meu-saldo",token});
@@ -514,7 +529,8 @@ async function excluirAnalise(){
     $("simCargo").value="";$("simDisciplinas").value="";$("rapAssunto").value="";
     simDisciplinasEstruturadas=null;}
    const dl=$("listaAssuntos");if(dl)dl.innerHTML="";}
-  analise=null;cargosAbertos=new Set();
+  analise=null;progressoAnalise=null;cargosAbertos=new Set();
+  const tIA=$("trocarIAAnalise");if(tIA)tIA.innerHTML="";
   $("textoEdital").value="";const arq=$("arquivo");if(arq)arq.value="";
   $("cargos").innerHTML="";$("progApostila").classList.add("hide");
   bannerRetomada();salvarEstadoConta();atualizarResumoInicio();atualizarBotaoExcluirAnalise();
@@ -608,44 +624,112 @@ function textoProgramatico(texto){
  const marcadores=["conteúdos programáticos","conteudos programaticos","conteúdo programático","conteudo programatico","programa de prova","conteúdo das provas"];
  let ini=-1;for(const m of marcadores){const pos=k.lastIndexOf(m);if(pos>ini&&texto.length-pos>1500)ini=pos;}
  return ini<0?texto:texto.slice(Math.max(0,ini-200),ini+240000);}
-async function analisar(){try{atualizarBotaoExcluirAnalise();$("msgAnalise").textContent="Lendo o edital inteiro e identificando todos os cargos...";
-let textoBruto=$("textoEdital").value.trim();const f=$("arquivo").files[0];if(f)textoBruto=await lerArquivo(f);
-const limpeza=limparTextoEdital(textoBruto);
-const d=await api({acao:"analisar-edital",token,texto:limpeza.texto});analise=d.analise;
-// v19: análise vazia nunca é sucesso nem fica salva na conta.
-if(!analise||!Array.isArray(analise.cargos)||!analise.cargos.length){analise=null;
- throw new Error("Não consegui identificar os cargos deste edital agora. Nenhum crédito foi cobrado: confira se o arquivo é o edital completo e toque em Analisar edital de novo.");}
-// Edital longo: etapa 2 extrai as matérias cargo a cargo, com o conteúdo
-// programático completo preservado, sem misturar e sem estourar a IA.
-if(analise.pendenteDisciplinas&&Array.isArray(analise.cargos)){
- for(let i=0;i<analise.cargos.length;i++){
-  const cargo=analise.cargos[i];
-  $("msgAnalise").textContent="Cargos identificados: "+analise.cargos.length+". Analisando matérias do cargo "+(i+1)+" de "+analise.cargos.length+": "+cargo.nome+"...";
-  let ultimoErro=null;
-  for(let tent=0;tent<3;tent++){
-   try{const dc=await api({acao:"analisar-cargo",token,texto:limpeza.texto,
-     concurso:analise.concurso,banca:analise.banca,cargoInfo:cargo,
-     nomesCargos:analise.cargos.map(c=>c.nome)});
-    analise.cargos[i]={...cargo,...dc.cargo,iaAnalise:dc.ia||"",modeloAnalise:dc.modelo||""};ultimoErro=null;break;}
-   catch(e){ultimoErro=e;
-    if(tent<2&&(ehLimiteIA(e)||e.status===502||!e.status)){
-     $("msgAnalise").textContent="IA ocupada no cargo "+cargo.nome+". Aguardando alguns segundos e tentando de novo ("+(tent+2)+"/3)...";
-     await new Promise(r=>setTimeout(r,6000+tent*6000));}
-    else break;}}
-  if(ultimoErro)throw ultimoErro;
-  salvarEstadoConta();}
- analise.pendenteDisciplinas=false;
- analise.temMateriasSugeridas=analise.cargos.some(c=>c.materiasSugeridas);}
-cargosAbertos=new Set();
-$("msgAnalise").innerHTML='<span class="ok">Banca: '+esc(analise.banca)+" | "+esc(analise.concurso)+"</span>"+
-'<br><small>'+analise.cargos.length+' cargo(s) identificado(s) com as matérias de cada um.</small>'+
-(d.ia?'<br><small>Análise orquestrada multi-IA · etapa inicial: '+esc(d.ia)+' · matérias cargo a cargo em rotação entre as IAs, com auditoria do inventário do edital.</small>':"")+
-(analise.temMateriasSugeridas?'<br><small>✨ Este edital não traz grade de matérias explícita em um ou mais cargos: as matérias foram sugeridas pela IA com base no cargo e nas atribuições. Você pode gerar apostilas, questões rápidas e simulados normalmente.</small>':"")+
-(limpeza.reducaoPercentual>0?"<br><small>Limpeza do edital: "+limpeza.caracteresOriginais.toLocaleString("pt-BR")+" para "+limpeza.caracteresFinais.toLocaleString("pt-BR")+" caracteres, preservando o conteúdo programático.</small>":"");
-renderCargos();carregarHistorico();salvarEstadoConta();
-}catch(e){salvarEstadoConta();atualizarBotaoExcluirAnalise();
- $("msgAnalise").innerHTML='<span class="erro">'+esc(mensagemLimite(e))+"</span>"+
- (ehLimiteIA(e)?"<br>O texto do edital ficou salvo nesta conta. Aguarde alguns minutos e toque em <b>Analisar edital</b> de novo.":"");}}
+// v26: análise com progresso salvo por conta + botão Trocar IA e continuar.
+// Cada etapa concluída (cargos identificados, matérias de cada cargo) fica
+// salva antes da próxima chamada; se uma IA estourar o tempo (antes aparecia
+// "Signal timed out." e parava tudo), o botão continua do ponto salvo com
+// outra IA da fila, sem recomeçar, sem perder o edital e sem cobrar crédito.
+function hashTextoAnalise(t){let h=0;const x=String(t||"");
+ for(let i=0;i<x.length;i+=97)h=((h<<5)-h+x.charCodeAt(i))|0;return x.length+":"+h;}
+function mostrarBotaoTrocarIA(){const box=$("trocarIAAnalise");if(!box)return;
+ box.innerHTML=progressoAnalise?`<div class="card" style="border-color:#d97706">
+ <b>Análise salva nesta conta.</b> Se uma IA demorar ou der erro, continue com outra IA do ponto salvo, sem recomeçar e sem cobrança de crédito.<br>
+ <button onclick="continuarAnaliseTrocarIA()">Trocar IA e continuar</button></div>`:"";}
+function salvarProgressoAnalise(){salvarEstadoConta();mostrarBotaoTrocarIA();}
+async function continuarAnaliseTrocarIA(){
+ if(!progressoAnalise||!progressoAnalise.textoLimpo){
+  $("msgAnalise").innerHTML='<span class="erro">Não há análise salva nesta conta. Anexe ou cole o edital e toque em Analisar edital.</span>';return;}
+ progressoAnalise.trocarIA=(progressoAnalise.trocarIA||0)+1;
+ salvarProgressoAnalise();
+ return executarAnalise(progressoAnalise.textoLimpo,true);}
+async function analisar(){try{atualizarBotaoExcluirAnalise();
+ $("msgAnalise").textContent="Lendo o edital inteiro e identificando todos os cargos...";
+ let textoBruto=$("textoEdital").value.trim();const f=$("arquivo").files[0];
+ if(f)textoBruto=await lerArquivo(f);
+ const limpeza=limparTextoEdital(textoBruto);
+ // Prioriza o que já está salvo: mesmo edital com análise parcial retoma
+ // do ponto salvo em vez de recomeçar do zero.
+ if(progressoAnalise&&progressoAnalise.hash===hashTextoAnalise(limpeza.texto)&&
+    progressoAnalise.analiseParcial){
+  $("msgAnalise").textContent="Retomando a análise salva deste edital do ponto em que parou...";
+  return executarAnalise(progressoAnalise.textoLimpo,false,limpeza);}
+ progressoAnalise={textoLimpo:limpeza.texto,hash:hashTextoAnalise(limpeza.texto),
+  analiseParcial:null,trocarIA:0,evitarIAs:[],atualizadoEm:Date.now()};
+ analise=null;salvarProgressoAnalise();
+ return executarAnalise(limpeza.texto,false,limpeza);
+ }catch(e){salvarEstadoConta();atualizarBotaoExcluirAnalise();mostrarBotaoTrocarIA();
+  $("msgAnalise").innerHTML='<span class="erro">'+esc(mensagemLimite(e))+"</span>"+
+  (progressoAnalise?"<br>O edital e o progresso ficaram salvos nesta conta. Toque em <b>Trocar IA e continuar</b>.":"");}}
+async function executarAnalise(textoLimpo,viaTroca,limpezaInfo){
+ const limpeza=limpezaInfo||{texto:textoLimpo,caracteresOriginais:textoLimpo.length,
+  caracteresFinais:textoLimpo.length,reducaoPercentual:0};
+ let iaEtapa1="";
+ try{atualizarBotaoExcluirAnalise();
+  if(!progressoAnalise)progressoAnalise={textoLimpo,hash:hashTextoAnalise(textoLimpo),
+   analiseParcial:null,trocarIA:0,evitarIAs:[],atualizadoEm:Date.now()};
+  progressoAnalise.textoLimpo=textoLimpo;progressoAnalise.atualizadoEm=Date.now();
+  analise=progressoAnalise.analiseParcial||null;
+  if(!analise||!Array.isArray(analise.cargos)||!analise.cargos.length){
+   $("msgAnalise").textContent=viaTroca
+    ?"Trocando de IA e continuando a leitura do edital do ponto salvo..."
+    :"Lendo o edital inteiro e identificando todos os cargos...";
+   const d=await api({acao:"analisar-edital",token,texto:textoLimpo,
+    trocarIA:progressoAnalise.trocarIA||0,evitarIAs:progressoAnalise.evitarIAs||[]});
+   iaEtapa1=d.ia||"";analise=d.analise;
+   // v19: análise vazia nunca é sucesso nem fica salva na conta.
+   if(!analise||!Array.isArray(analise.cargos)||!analise.cargos.length){analise=null;
+    throw new Error("Não consegui identificar os cargos deste edital agora. Nenhum crédito foi cobrado: confira se o arquivo é o edital completo ou toque em Trocar IA e continuar.");}
+   progressoAnalise.analiseParcial=analise;progressoAnalise.atualizadoEm=Date.now();
+   salvarProgressoAnalise();}
+  // Edital longo: etapa 2 extrai as matérias cargo a cargo, pulando os
+  // cargos já prontos no progresso salvo, sem misturar matérias.
+  if(analise.pendenteDisciplinas&&Array.isArray(analise.cargos)){
+   for(let i=0;i<analise.cargos.length;i++){
+    const cargo=analise.cargos[i];
+    if((cargo.disciplinas||[]).length)continue; // já salvo: não refaz
+    $("msgAnalise").textContent="Cargos identificados: "+analise.cargos.length+
+     ". Analisando matérias do cargo "+(i+1)+" de "+analise.cargos.length+": "+cargo.nome+"...";
+    let ultimoErro=null;
+    for(let tent=0;tent<2;tent++){
+     try{const dc=await api({acao:"analisar-cargo",token,texto:textoLimpo,
+       concurso:analise.concurso,banca:analise.banca,cargoInfo:cargo,
+       nomesCargos:analise.cargos.map(c=>c.nome),
+       trocarIA:(progressoAnalise.trocarIA||0)+tent,
+       evitarIAs:progressoAnalise.evitarIAs||[]});
+      analise.cargos[i]={...cargo,...dc.cargo,iaAnalise:dc.ia||"",modeloAnalise:dc.modelo||""};
+      ultimoErro=null;break;}
+     catch(e){ultimoErro=e;
+      (e.tentativasIA||[]).forEach(x=>{if(!progressoAnalise.evitarIAs.includes(x))
+       progressoAnalise.evitarIAs.push(x);});
+      if(tent<1&&(ehLimiteIA(e)||e.status===502||!e.status)){
+       $("msgAnalise").textContent="IA demorou no cargo "+cargo.nome+
+        ". Trocando de IA e tentando de novo do ponto salvo...";
+       progressoAnalise.trocarIA=(progressoAnalise.trocarIA||0)+1;
+       salvarProgressoAnalise();
+       await new Promise(r=>setTimeout(r,3000));}
+      else break;}}
+    if(ultimoErro)throw ultimoErro;
+    progressoAnalise.analiseParcial=analise;progressoAnalise.atualizadoEm=Date.now();
+    salvarProgressoAnalise();}
+   analise.pendenteDisciplinas=false;
+   analise.temMateriasSugeridas=analise.cargos.some(c=>c.materiasSugeridas);}
+  cargosAbertos=new Set();
+  $("msgAnalise").innerHTML='<span class="ok">Banca: '+esc(analise.banca)+" | "+esc(analise.concurso)+"</span>"+
+  '<br><small>'+analise.cargos.length+' cargo(s) identificado(s) com as matérias de cada um.</small>'+
+  (iaEtapa1?'<br><small>Análise orquestrada multi-IA · etapa inicial: '+esc(iaEtapa1)+' · matérias cargo a cargo em rotação entre as IAs, com auditoria do inventário do edital.</small>':"")+
+  (analise.temMateriasSugeridas?'<br><small>✨ Este edital não traz grade de matérias explícita em um ou mais cargos: as matérias foram sugeridas pela IA com base no cargo e nas atribuições. Você pode gerar apostilas, questões rápidas e simulados normalmente.</small>':"")+
+  (limpeza.reducaoPercentual>0?"<br><small>Limpeza do edital: "+limpeza.caracteresOriginais.toLocaleString("pt-BR")+" para "+limpeza.caracteresFinais.toLocaleString("pt-BR")+" caracteres, preservando o conteúdo programático.</small>":"");
+  progressoAnalise=null;const tIA=$("trocarIAAnalise");if(tIA)tIA.innerHTML="";
+  renderCargos();carregarHistorico();salvarEstadoConta();
+ }catch(e){
+  if(progressoAnalise){progressoAnalise.analiseParcial=analise||progressoAnalise.analiseParcial;
+   (e.tentativasIA||[]).forEach(x=>{if(!progressoAnalise.evitarIAs.includes(x))
+    progressoAnalise.evitarIAs.push(x);});
+   progressoAnalise.atualizadoEm=Date.now();}
+  salvarEstadoConta();atualizarBotaoExcluirAnalise();mostrarBotaoTrocarIA();
+  if(analise&&analise.cargos&&analise.cargos.length)renderCargos();
+  $("msgAnalise").innerHTML='<span class="erro">'+esc(mensagemLimite(e))+"</span>"+
+  "<br>O edital e o que já foi analisado ficaram salvos nesta conta, sem cobrança de crédito. Toque em <b>Trocar IA e continuar</b> para seguir com outra IA do ponto salvo.";}}
 async function gerar(i){
  const cargo=analise.cargos[i];
  jobApostila={id:novoIdGeracao("apostila"),conta:contaAtual,tipo:"apostila",atualizadoEm:Date.now(),
@@ -1014,11 +1098,15 @@ h+=`<p style="font-size:11px">Gera apostila de qualquer concurso e cargo, com a 
 return h;}
 function baixarPdfSimulado(){if(!simuladoAtual)return;
 imprimirHtml("Simulado - "+(simuladoAtual.cargo||"EditalMaster IA"),htmlSimuladoPdf($("simPdfTipo")?.value!=="limpa"));}
-function ehLimiteIA(e){return e&&(e.erro==="limite_gratuito"||e.status===429||
- /limite gratuito|limite tempor/i.test(e.message||""));}
-function mensagemLimite(e){if(ehLimiteIA(e))
- return "Limite temporário das IAs gratuitas da fila atingido por agora. Isso é passageiro: o progresso foi preservado e não houve cobrança indevida de crédito.";
- return e?.message||"Algo deu errado. Tente de novo.";}
+function ehLimiteIA(e){return e&&(e.erro==="limite_gratuito"||e.erro==="limite_ia"||
+ e.erro==="timeout_ia"||e.erro==="ia_indisponivel"||e.status===429||e.status===504||
+ /limite gratuito|limite tempor|tempo esgotou|demorou demais/i.test(e.message||""));}
+function mensagemLimite(e){const m=String(e?.message||"");
+ if(/signal timed out|timeouterror|aborterror|operation was aborted/i.test(m))
+  return "Uma IA demorou demais e o tempo esgotou nesta etapa. O que já foi analisado ficou salvo e nenhum crédito foi cobrado: toque em Trocar IA e continuar.";
+ if(ehLimiteIA(e)&&!/trocar ia/i.test(m))
+  return "Limite ou demora temporária das IAs gratuitas da fila. Isso é passageiro: o progresso foi preservado, não houve cobrança de crédito e você pode tocar em Trocar IA e continuar.";
+ return m||"Algo deu errado. Tente de novo.";}
 ["textoEdital","simConcurso","simCargo","simBanca","simDisciplinas","rapAssunto"].forEach(id=>{
  const el=$(id);if(el)el.addEventListener("input",()=>salvarEstadoConta());});
 renderTemas();
