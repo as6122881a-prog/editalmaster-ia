@@ -880,17 +880,17 @@ async function executarAnalise(textoLimpo,viaTroca,limpezaInfo){
   // Edital longo: etapa 2 extrai as matérias cargo a cargo, pulando os
   // cargos já prontos no progresso salvo, sem misturar matérias.
   if(analise.pendenteDisciplinas&&Array.isArray(analise.cargos)){
-   for(let i=0;i<analise.cargos.length;i++){
+   // v36: cargos em paralelo (3 por vez), progresso salvo a cada cargo.
+   const pendentes=analise.cargos.map((c,i)=>i).filter(i=>!(analise.cargos[i].disciplinas||[]).length);
+   let feitos=analise.cargos.length-pendentes.length;
+   const analisarUmCargo=async(i)=>{
     const cargo=analise.cargos[i];
-    if((cargo.disciplinas||[]).length)continue; // já salvo: não refaz
-    $("msgAnalise").textContent="Cargos identificados: "+analise.cargos.length+
-     ". Analisando matérias do cargo "+(i+1)+" de "+analise.cargos.length+": "+cargo.nome+"...";
     let ultimoErro=null;
     for(let tent=0;tent<2;tent++){
      try{const dc=await api({acao:"analisar-cargo",token,texto:textoLimpo,
        concurso:analise.concurso,banca:analise.banca,cargoInfo:cargo,
        nomesCargos:analise.cargos.map(c=>c.nome),
-       trocarIA:(progressoAnalise.trocarIA||0)+tent,
+       trocarIA:(progressoAnalise.trocarIA||0)+tent+i,
        evitarIAs:progressoAnalise.evitarIAs||[]});
       analise.cargos[i]={...cargo,...dc.cargo,iaAnalise:dc.ia||"",modeloAnalise:dc.modelo||""};
       ultimoErro=null;break;}
@@ -898,15 +898,18 @@ async function executarAnalise(textoLimpo,viaTroca,limpezaInfo){
       (e.tentativasIA||[]).forEach(x=>{if(!progressoAnalise.evitarIAs.includes(x))
        progressoAnalise.evitarIAs.push(x);});
       if(tent<1&&(ehLimiteIA(e)||e.status===502||!e.status)){
-       $("msgAnalise").textContent="IA demorou no cargo "+cargo.nome+
-        ". Trocando de IA e tentando de novo do ponto salvo...";
        progressoAnalise.trocarIA=(progressoAnalise.trocarIA||0)+1;
        salvarProgressoAnalise();
        await new Promise(r=>setTimeout(r,3000));}
       else break;}}
     if(ultimoErro)throw ultimoErro;
+    feitos++;
+    $("msgAnalise").textContent="Cargos identificados: "+analise.cargos.length+
+     ". Matérias analisadas: "+feitos+" de "+analise.cargos.length+"...";
     progressoAnalise.analiseParcial=analise;progressoAnalise.atualizadoEm=Date.now();
-    salvarProgressoAnalise();}
+    salvarProgressoAnalise();};
+   for(let b=0;b<pendentes.length;b+=3)
+    await Promise.all(pendentes.slice(b,b+3).map(analisarUmCargo));
    analise.pendenteDisciplinas=false;
    analise.temMateriasSugeridas=analise.cargos.some(c=>c.materiasSugeridas);}
   cargosAbertos=new Set();
