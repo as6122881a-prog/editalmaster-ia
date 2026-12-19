@@ -307,6 +307,18 @@ tbody tr:hover{background:rgba(28,58,122,.18)}
 <label><input id="novoVitalicio" type="checkbox" style="width:auto"> Vitalício</label><br>
 <button onclick="adicionarSocio()">Adicionar sócio</button>
 <h3>Sócios salvos no Master</h3><div id="listaSocios"></div></div>
+<div id="multiIa" class="card hide"><h2>Gerenciamento Multi-IA</h2>
+<p>15 provedores. Orçamento pago não autorizado = <b>R$ 0,00</b>: provedor pago ou de teste só entra se você ativar aqui <b>e</b> autorizar orçamento. Chaves nunca aparecem nesta tela.</p>
+<label>Modo do roteador
+<select id="multiModo"><option value="economico">Econômico (grátis primeiro)</option>
+<option value="inteligente">Inteligente (melhor para a tarefa)</option>
+<option value="avancado">Avançado (colaboração e revisão cruzada)</option></select></label>
+<label>Orçamento pago autorizado (R$)
+<input id="multiOrcamento" type="number" min="0" step="1" value="0"></label>
+<button onclick="carregarMultiIa()">Atualizar status</button>
+<button onclick="salvarMultiIa()">Salvar configuração</button>
+<div id="listaMultiIa"><p>Toque em Atualizar status.</p></div>
+<h3>Histórico de testes</h3><div id="historicoMultiIa"></div></div>
 </div>
 <div id="viewEditais" class="view hide">
 <div class="card"><h2>Editais</h2>
@@ -541,7 +553,7 @@ async function abrir(){
  }catch(e){await sair();throw e;}
  limparEstadoTrabalho();carregarEstadoConta();
  $("login").classList.add("hide");$("painel").classList.remove("hide");
-$("creditos").classList.remove("hide");$("gestao").classList.toggle("hide",papel!=="master");
+$("creditos").classList.remove("hide");$("gestao").classList.toggle("hide",papel!=="master");const _mi=$("multiIa");if(_mi)_mi.classList.toggle("hide",papel!=="master");
 $("navSocios").classList.toggle("hide",papel!=="master");
 $("atalhoSocios").classList.toggle("hide",papel!=="master");
 mostrarCategoria("inicio",null,true);
@@ -1308,4 +1320,30 @@ function mensagemLimite(e){const m=String(e?.message||"");
 renderTemas();
 api({acao:"master-status"}).then(d=>{if(!d.masterCriado)$("masterNovo").classList.remove("hide");}).catch(()=>{});
 if(token)abrir().catch(()=>sair());
-</script><script>(function(){var b=document.getElementById("boasVindas"),r=document.getElementById("resumoPerfil");if(!b||!r)return;function upd(){var t=(r.textContent||"").trim();b.textContent=t&&t!=="—"?("Bem-vindo, "+t):"Bem-vindo ao EditalMaster IA";}new MutationObserver(upd).observe(r,{childList:true,characterData:true,subtree:true});upd();})();</script></body></html>
+</script><script>(function(){var b=document.getElementById("boasVindas"),r=document.getElementById("resumoPerfil");if(!b||!r)return;function upd(){var t=(r.textContent||"").trim();b.textContent=t&&t!=="—"?("Bem-vindo, "+t):"Bem-vindo ao EditalMaster IA";}new MutationObserver(upd).observe(r,{childList:true,characterData:true,subtree:true});upd();})();
+// ===== Gerenciamento Multi-IA (homologacao) =====
+let multiIaDados=null;
+async function carregarMultiIa(){try{const d=await api({acao:"multi-ia",op:"listar",token});multiIaDados=d;
+$("multiModo").value=d.config.modo||"inteligente";$("multiOrcamento").value=d.config.orcamentoPagoAutorizado||0;
+$("listaMultiIa").innerHTML=d.provedores.map(p=>`<div class="card"><b>${esc(p.provedor)}</b>
+<span>${p.configurada?"chave cadastrada":"sem chave"}</span> · <span>${esc(p.custo)}</span> ·
+<span>${p.ativo?"ativo":"desativado"}</span><br><small>${esc(p.nota||"")}</small><br>
+<label><input type="checkbox" id="mi-ativo-${p.id}" ${p.ativo?"checked":""} style="width:auto"> Ativo</label>
+<label>Prioridade <input type="number" id="mi-prio-${p.id}" value="${p.prioridade}" min="1" max="99" style="width:70px"></label>
+<label>Modelo principal <select id="mi-modelo-${p.id}">${p.modelos.map(m=>`<option ${m===p.modeloPrincipal?"selected":""}>${esc(m)}</option>`).join("")}</select></label>
+<button class="sec" onclick="testarMultiIa('${p.id}')">Testar conexão</button>
+<span id="mi-status-${p.id}"></span></div>`).join("");
+$("historicoMultiIa").innerHTML=(d.historico||[]).map(h=>`<p>${esc(h.em||"")} · ${esc(h.provedor)} · ${esc(h.status)}${h.latenciaMs?" · "+h.latenciaMs+"ms":""}${h.modelo?" · "+esc(h.modelo):""}</p>`).join("")||"<p>Nenhum teste ainda.</p>";
+}catch(e){alert(e.message);}}
+async function salvarMultiIa(){if(!multiIaDados){await carregarMultiIa();if(!multiIaDados)return;}
+const provedores={};multiIaDados.provedores.forEach(p=>{provedores[p.id]={
+ativo:$("mi-ativo-"+p.id).checked,prioridade:parseInt($("mi-prio-"+p.id).value)||p.prioridade,
+modelo:$("mi-modelo-"+p.id).value};});
+try{await api({acao:"multi-ia",op:"salvar",token,modo:$("multiModo").value,
+orcamentoPagoAutorizado:Math.max(0,Number($("multiOrcamento").value)||0),provedores});
+alert("Configuração Multi-IA salva.");carregarMultiIa();}catch(e){alert(e.message);}}
+async function testarMultiIa(id){const el=$("mi-status-"+id);if(el)el.textContent=" testando...";
+try{const d=await api({acao:"multi-ia",op:"testar",token,id});
+if(el)el.textContent=" "+(d.status||"")+(d.latenciaMs?" · "+d.latenciaMs+"ms":"")+(d.message?" · "+d.message:"");
+}catch(e){if(el)el.textContent=" "+e.message;}}
+</script></body></html>
