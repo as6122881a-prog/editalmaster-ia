@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- EditalMaster IA v30: modernizacao visual premium 2.0, funcionalidades preservadas (v29) -->
+<!-- EditalMaster IA v31: refinamento visual avancado, funcionalidades preservadas (v30) -->
 <html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#07142e">
@@ -140,6 +140,121 @@ table th{color:var(--ouro3)}td,th{border-bottom-color:rgba(185,194,214,.18)}
 @media (min-width:1025px){.wrap{padding-top:10px}.atalhos{grid-template-columns:repeat(3,1fr)}.resumo-inicio{grid-template-columns:repeat(4,1fr)}}
 @media (max-width:640px){.topo{gap:10px;padding-top:12px}.logo{width:48px;height:48px;border-radius:13px}.card{padding:16px;border-radius:16px}.nav-categorias{top:0;border-radius:14px}}
 @media (prefers-reduced-motion:reduce){.view{animation:none}button{transition:none}}
+
+/* ===== EditalMaster IA — refinamento visual avancado (v31) =====
+   Somente apresentacao: nenhuma regra, id, onclick ou logica alterados. */
+:root{--navy:#061126;--navy2:#0a1a3a;--preto:#04060c;--ouro:#b9975b;--ouro2:#d3ae67;--ouro3:#ead9ac;--texto:#f7f5ee;--muted:#a7b0c4;--linha:rgba(211,174,103,.24);--vidro:rgba(10,22,48,.66);--sombra:0 14px 38px rgba(0,0,0,.42)}
+html{font-size:16px}
+body{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;background:radial-gradient(900px 460px at 88% -12%,rgba(185,151,91,.13),transparent 62%),radial-gradient(820px 560px at -12% 4%,rgba(24,58,124,.42),transparent 58%),linear-gradient(180deg,var(--navy) 0%,var(--preto) 560px);color:var(--texto);letter-spacing:.01em}
+::selection{background:rgba(211,174,103,.4);color:#fff}
+.wrap{max-width:1080px;padding-top:8px}
+h1{font-weight:800}h2{font-size:clamp(21px,3.4vw,27px);font-weight:750;line-height:1.2;margin:6px 0 10px}
+h3{font-size:clamp(15px,2.6vw,18px);font-weight:700;color:var(--ouro3);margin:20px 0 8px}
+p{color:#e8e6dc}small{color:var(--muted)}
+/* Cabecalho / logotipo */
+.topo{gap:16px;padding:22px 132px 14px 4px;align-items:center}
+.logo{width:54px;height:54px;border-radius:15px;background:linear-gradient(150deg,#10234d,#04070f 72%);border:1px solid rgba(211,174,103,.42);box-shadow:0 12px 30px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.1),inset 0 0 0 1px rgba(255,255,255,.03)}
+.topo h1{font-size:clamp(27px,4.6vw,38px);line-height:1.05;letter-spacing:-.015em;background:linear-gradient(94deg,#fff 8%,#f3e5bd 52%,var(--ouro2) 96%);-webkit-background-clip:text;background-clip:text}
+.topo .slogan{font-size:14px;line-height:1.45;color:var(--muted);max-width:640px;margin-top:5px}
+.selo-ia{margin-top:9px;padding:3px 11px;color:var(--ouro3);border-color:rgba(211,174,103,.34);background:rgba(185,151,91,.09);font-size:11px;letter-spacing:.11em}
+/* Cartoes e botoes */
+.card{background:linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,.014)),var(--vidro);border:1px solid var(--linha);border-radius:18px;box-shadow:var(--sombra);padding:24px;margin:16px 0}
+button{background:linear-gradient(180deg,#e6cf96,var(--ouro2) 55%,var(--ouro));color:#171106;border-radius:12px;padding:11px 18px;min-height:47px;font-size:15px;font-weight:750;letter-spacing:.01em;box-shadow:0 7px 18px rgba(185,151,91,.22),inset 0 1px 0 rgba(255,255,255,.5);transition:transform .16s ease,box-shadow .16s ease,filter .16s ease}
+button:hover{filter:brightness(1.05);box-shadow:0 10px 24px rgba(185,151,91,.28),inset 0 1px 0 rgba(255,255,255,.55)}
+button.sec{background:linear-gradient(180deg,rgba(23,44,88,.92),rgba(9,22,48,.92));color:var(--texto);border:1px solid rgba(167,176,196,.28);box-shadow:inset 0 1px 0 rgba(255,255,255,.06)}
+button.sec:hover{border-color:rgba(211,174,103,.5);filter:brightness(1.08)}
+button.excluir{background:linear-gradient(180deg,rgba(74,24,24,.94),rgba(48,15,15,.94));border-color:rgba(224,122,122,.45);color:#ffc9c9;box-shadow:none}
+input,textarea,select{background:rgba(3,7,17,.88);border:1px solid rgba(167,176,196,.32);border-radius:12px;padding:12px 14px;color:#fff;caret-color:var(--ouro2)}
+input:hover,textarea:hover,select:hover{border-color:rgba(211,174,103,.45)}
+input:focus,textarea:focus,select:focus{border-color:var(--ouro2);box-shadow:0 0 0 3px rgba(211,174,103,.17);outline:none}
+label{color:#dfe3ee;font-size:14px;font-weight:600}
+/* Tela de login premium */
+#login{max-width:520px;margin:26px auto 34px;padding:30px 30px 24px;position:relative;overflow:hidden;border-color:rgba(211,174,103,.36)}
+#login::before{content:"";position:absolute;inset:0 0 auto;height:3px;background:linear-gradient(90deg,transparent,var(--ouro2),var(--ouro3),var(--ouro2),transparent)}
+#login .tabs{display:grid;grid-template-columns:1fr 1fr;gap:5px;background:rgba(3,7,17,.78);border:1px solid rgba(167,176,196,.24);border-radius:14px;padding:5px;margin:2px 0 20px}
+#login .tabs button{flex:none;width:100%;margin:0;min-height:44px;padding:10px;border-radius:10px;background:transparent;color:var(--muted);box-shadow:none;opacity:1;font-size:15px}
+#login .tabs button:hover{color:#fff;filter:none}
+#login .tabs button.on{background:linear-gradient(180deg,#e6cf96,var(--ouro));color:#171106;box-shadow:0 6px 16px rgba(185,151,91,.26),inset 0 1px 0 rgba(255,255,255,.5)}
+#login label{font-size:12px;font-weight:750;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);margin:14px 0 0}
+#login input{margin-top:7px;min-height:52px;font-size:16px;text-transform:none;letter-spacing:normal}
+#login p small{font-size:13px}
+#login #formSocio>button,#login #formMaster>button{width:100%;margin:16px 0 4px;min-height:52px;font-size:15px;letter-spacing:.07em}
+#msgLogin{margin:12px 0 0;min-height:0;text-align:center;font-size:14px}
+#msgLogin:empty{display:none}
+/* Creditos e navegacao */
+#creditos{top:max(14px,env(safe-area-inset-top));right:max(14px,env(safe-area-inset-right));background:linear-gradient(180deg,rgba(16,34,72,.94),rgba(5,11,26,.94));border:1px solid rgba(211,174,103,.42);color:var(--ouro3);border-radius:999px;padding:7px 14px;font-size:13px;letter-spacing:.02em;box-shadow:0 10px 26px rgba(0,0,0,.42)}
+#painel>button.sec{margin:2px 0 10px;min-height:42px;padding:8px 16px;font-size:14px}
+.nav-categorias{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:6px;top:8px;background:rgba(5,11,26,.9);border:1px solid var(--linha);border-radius:16px;padding:7px;margin:8px 0 4px}
+.nav-categorias button{flex:none;width:100%;margin:0;min-height:46px;padding:10px 8px;font-size:14px;border-radius:11px;opacity:.82;white-space:nowrap}
+.nav-categorias button.on{opacity:1;box-shadow:0 8px 20px rgba(185,151,91,.3)}
+/* Dashboard / indicadores / atalhos */
+.boas-vindas{font-size:clamp(22px,3.8vw,30px);letter-spacing:-.01em;margin:2px 0 6px}
+.resumo-inicio{gap:12px;margin:16px 0}
+.resumo-inicio div{background:linear-gradient(155deg,rgba(28,58,122,.34),rgba(3,7,17,.72));border:1px solid rgba(211,174,103,.22);border-radius:15px;padding:15px 16px;box-shadow:inset 0 1px 0 rgba(255,255,255,.05)}
+.resumo-inicio b{color:var(--muted);font-size:11px;font-weight:800;letter-spacing:.11em;text-transform:uppercase;margin-bottom:5px}
+.resumo-inicio span{font-size:17px;line-height:1.3}
+.atalhos{gap:12px}
+.atalho{background:linear-gradient(160deg,rgba(24,50,104,.88),rgba(6,15,36,.94));color:#fff;border:1px solid rgba(167,176,196,.26);border-left:3px solid var(--ouro2);border-radius:15px;padding:17px 18px;font-size:16px;box-shadow:0 10px 26px rgba(0,0,0,.3),inset 0 1px 0 rgba(255,255,255,.06);text-align:left}
+.atalho:hover{border-color:rgba(211,174,103,.55);transform:translateY(-1px)}
+.atalho small{color:var(--muted);font-size:13px;line-height:1.45;opacity:1;margin-top:5px}
+.atalho.sec{border-left-color:rgba(167,176,196,.55)}
+/* Painel Master / gestao */
+#gestao h2{display:flex;align-items:center;gap:10px}
+#gestao h2::before{content:"♟";display:grid;place-items:center;width:38px;height:38px;border-radius:11px;font-size:19px;color:var(--ouro3);background:rgba(185,151,91,.13);border:1px solid rgba(211,174,103,.36)}
+#gestao input{margin:6px 0}
+#listaSocios{margin-top:8px}
+.table-wrap{border:1px solid rgba(167,176,196,.2);border-radius:13px;background:rgba(3,7,17,.5)}
+table th{color:var(--ouro3);font-size:12px;letter-spacing:.07em;text-transform:uppercase;background:rgba(16,34,72,.55)}
+td,th{padding:11px 12px;border-bottom-color:rgba(167,176,196,.16)}
+tbody tr:hover{background:rgba(28,58,122,.18)}
+/* Conteudo, questoes e progresso */
+.subnav{gap:8px}.subnav button{border-radius:12px}
+.progresso{height:23px;background:rgba(3,7,17,.88);border-color:rgba(211,174,103,.34)}
+.progresso>div{background:linear-gradient(90deg,var(--ouro),#e6cf96);line-height:23px}
+.questao{background:rgba(3,7,17,.62);border-color:rgba(167,176,196,.24);border-radius:15px;padding:17px}
+.questao label{padding:10px 12px;border-radius:10px;font-weight:500}
+.questao label:hover{background:rgba(28,58,122,.28);border-color:rgba(211,174,103,.34)}
+#cronometro{color:var(--ouro3);border-color:rgba(211,174,103,.36);font-size:20px}
+.tema{background:rgba(9,22,48,.86);border-color:rgba(167,176,196,.3);border-radius:13px}
+.tema.on{border-color:var(--ouro2);outline-color:rgba(185,151,91,.65)}
+#cargos details.cargo-card>summary{padding:17px 19px}
+#cargos .cargo-corpo{border-top-color:rgba(167,176,196,.18)}
+.disc-linha{border-bottom-color:rgba(167,176,196,.16)}
+.rodape{color:#8b95ad;padding-top:26px}
+/* Mobile prioritario */
+@media (max-width:640px){
+ .wrap{padding:10px max(12px,env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
+ .topo{gap:11px;padding:14px 104px 8px 2px}
+ .logo{width:46px;height:46px;border-radius:13px}
+ .logo svg{width:28px;height:28px}
+ .topo h1{font-size:25px}
+ .topo .slogan{font-size:12.5px;line-height:1.4;margin-top:3px}
+ .selo-ia{font-size:10px;margin-top:7px;padding:2px 9px}
+ #creditos{font-size:12px;padding:6px 11px;top:max(10px,env(safe-area-inset-top));right:max(10px,env(safe-area-inset-right))}
+ .card{padding:17px 16px;border-radius:16px;margin:13px 0}
+ h2{font-size:21px}h3{font-size:16px;margin-top:17px}
+ button{min-height:46px;font-size:15px;padding:11px 14px}
+ #login{margin:16px auto 24px;padding:22px 18px 18px;border-radius:17px}
+ #login .tabs{margin-bottom:16px}
+ #login input{min-height:50px}
+ #login #formSocio>button,#login #formMaster>button{min-height:50px}
+ .nav-categorias{grid-template-columns:repeat(3,1fr);top:6px;padding:6px;gap:5px;border-radius:14px}
+ .nav-categorias button{min-height:44px;font-size:13.5px;padding:9px 4px}
+ .resumo-inicio{grid-template-columns:1fr 1fr;gap:9px}
+ .resumo-inicio div{padding:12px}
+ .resumo-inicio span{font-size:15px}
+ .atalhos{grid-template-columns:1fr;gap:9px}
+ .atalho{padding:15px 16px;font-size:15px}
+ .questao{padding:14px}
+ .grid2{gap:4px}
+ table{min-width:520px}
+}
+@media (max-width:380px){
+ .topo{padding-right:92px}.topo h1{font-size:23px}
+ .nav-categorias button{font-size:12.5px}
+ .resumo-inicio{grid-template-columns:1fr 1fr}
+}
+@media (prefers-reduced-motion:reduce){.atalho:hover{transform:none}button{transition:none}}
 </style></head><body>
 <div id="creditos" class="hide">Créditos: <span id="saldo">∞</span></div>
 <div class="wrap">
