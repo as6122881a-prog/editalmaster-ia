@@ -3,6 +3,8 @@
 <html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0b0b0f">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://sjadsavlzitrobfqvpzi.supabase.co https://cdnjs.cloudflare.com; worker-src 'self' blob: https://cdnjs.cloudflare.com; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="no-referrer">
 <meta name="description" content="EditalMaster IA - gera apostila de qualquer concurso e cargo, com a banca identificada do edital.">
 <title>EditalMaster IA</title>
 <link rel="preconnect" href="https://sjadsavlzitrobfqvpzi.supabase.co">
@@ -302,10 +304,10 @@ function atualizarResumoInicio(){
   ?String(apostilasSalvasCache.length):"—";}
 async function entrarSocio(){try{const d=await api({acao:"socio-login",usuario:$("usuario").value,telefone:$("telefone").value});
 prepararTrocaConta("socio:"+String(d.socio?.usuario||$("usuario").value).trim().toLowerCase());
-token=d.token;papel="socio";salvar();await abrir();}catch(e){$("msgLogin").innerHTML='<span class="erro">'+e.message+"</span>";}}
+token=d.token;papel="socio";salvar();await abrir();}catch(e){$("msgLogin").innerHTML='<span class="erro">'+esc(e.message)+"</span>";}}
 async function entrarMaster(){try{const st=await api({acao:"master-status"});
 const d=await api({acao:st.masterCriado?"master-login":"master-criar-senha",senha:$("senha").value});
-prepararTrocaConta("master");token=d.token;papel="master";salvar();await abrir();}catch(e){$("msgLogin").innerHTML='<span class="erro">'+e.message+"</span>";}}
+prepararTrocaConta("master");token=d.token;papel="master";salvar();await abrir();}catch(e){$("msgLogin").innerHTML='<span class="erro">'+esc(e.message)+"</span>";}}
 function salvar(){localStorage.setItem("em_token",token);localStorage.setItem("em_papel",papel);}
 async function sair(){salvarEstadoConta();
 try{if(token)await api({acao:"sair",token});}catch(e){}
@@ -389,10 +391,10 @@ $("saldo").textContent=(papel==="master"||d.socio?.vitalicio)?"∞":(d.socio?.cr
 async function listarSocios(){const d=await api({acao:"gestao",op:"listar",token});
 $("listaSocios").innerHTML='<div class="table-wrap"><table><tr><th>Sócio/Usuário</th><th>Telefone</th><th>Tipo</th><th>Créditos</th><th>Status</th><th>Ações</th></tr>'+
 d.socios.map(s=>`<tr><td>${esc(s.nome)}<br>${esc(s.usuario)}</td><td>${s.temTelefone?esc(s.telefoneMascarado):'<span class="erro">Sem telefone — cadastre para liberar o login</span>'}</td><td>${s.vitalicio?"Vitalício":"Créditos"}</td><td>${s.vitalicio?"∞":s.creditos}</td><td>${s.ativo?"Ativo":"Bloqueado"}</td>
-<td><button class="sec" onclick="editarTelefone('${s.usuario}')">${s.temTelefone?"Editar telefone":"Cadastrar telefone"}</button>
-<button class="sec" onclick="editarSocio('${s.usuario}')">Editar créditos</button>
-<button class="sec" onclick="alternar('${s.usuario}',${!s.ativo})">${s.ativo?"Bloquear":"Reativar"}</button>
-<button class="sec" onclick="excluirSocio('${s.usuario}')">Excluir</button></td></tr>`).join("")+"</table></div>";}
+<td><button class="sec" onclick="editarTelefone('${esc(s.usuario)}')">${s.temTelefone?"Editar telefone":"Cadastrar telefone"}</button>
+<button class="sec" onclick="editarSocio('${esc(s.usuario)}')">Editar créditos</button>
+<button class="sec" onclick="alternar('${esc(s.usuario)}',${!s.ativo})">${s.ativo?"Bloquear":"Reativar"}</button>
+<button class="sec" onclick="excluirSocio('${esc(s.usuario)}')">Excluir</button></td></tr>`).join("")+"</table></div>";}
 async function adicionarSocio(){try{await api({acao:"gestao",op:"adicionar",token,nome:$("novoNome").value,
 usuario:$("novoUsuario").value,telefone:$("novoTelefone").value,creditos:$("novoCreditos").value,vitalicio:$("novoVitalicio").checked});
 $("novoNome").value="";$("novoUsuario").value="";$("novoTelefone").value="";listarSocios();}catch(e){alert(e.message);}}
@@ -825,8 +827,8 @@ async function listarSalvas(){try{const d=await api({acao:"listar-apostilas",tok
 apostilasSalvasCache=d.apostilas||[];if(analise)renderCargos();
 $("salvas").innerHTML=d.apostilas.length?d.apostilas.map(a=>
 `<p><span><b>${esc(a.cargo)}</b> — ${esc(a.concurso)}${papel==="master"&&a.usuario?"<br><small>Dono: "+esc(a.usuario)+"</small>":""}</span>
-<span><button class="sec" onclick="abrirSalva('${a.id}')">Abrir</button>
-<button class="excluir" onclick="excluirSalva('${a.id}',this)">Excluir</button></span></p>`).join("")
+<span><button class="sec" onclick="abrirSalva('${esc(a.id)}')">Abrir</button>
+<button class="excluir" onclick="excluirSalva('${esc(a.id)}',this)">Excluir</button></span></p>`).join("")
 :"Nenhuma apostila salva ainda.";atualizarResumoInicio();}catch(e){}}
 async function excluirSalva(id,botao){
 if(!confirm("Excluir esta apostila salva do servidor? Depois de excluir, não tem como recuperar. Baixe o PDF antes se ainda precisar dela."))return;
@@ -838,7 +840,7 @@ $("msgSalvas").innerHTML='<span class="erro">'+esc(e.message)+"</span>";
 if(botao){botao.disabled=false;botao.textContent="Excluir";}}}
 async function abrirSalva(id){const d=await api({acao:"abrir-apostila",token,id});
 apostilaAtual=d.apostila.conteudo;mostrar();}
-function esc(s){return String(s||"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));}
+function esc(s){return String(s||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 
 // Correção: alternativas podem vir como array, objeto {A:"...",B:"..."},
 // string JSON, texto com letras/linhas ou ausentes. Normaliza antes de usar,
