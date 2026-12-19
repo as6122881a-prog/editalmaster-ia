@@ -1128,7 +1128,7 @@ let h=`<div style="background:${t.primaria};color:#fff;padding:34px 28px;border-
 <p style="letter-spacing:2px;font-size:12px;margin:0">EDITALMASTER IA · MATERIAL DE ESTUDOS</p>
 <h1 style="color:#fff;margin:10px 0">Apostila de Estudos</h1><h2 style="color:#fff">${esc(a.cargo)}</h2>
 <p>${esc(a.concurso)}${a.localidade?" | "+esc(a.localidade):""} | Banca: ${esc(a.banca)}</p>
-<p style="font-size:11px">Criação: Neilton Brito da Silva — Todos os direitos reservados</p></div>
+<p style="font-size:11px">Atualizado em ${new Date().toLocaleDateString("pt-BR")} · Concurso e banca identificados do edital</p><p style="font-size:11px">Criação: Neilton Brito da Silva — Todos os direitos reservados</p></div>
 <h2 style="color:${t.primaria};border-bottom:3px solid ${t.secundaria}">Sumário</h2><ol>`+
 a.capitulos.map(c=>`<li>${esc(c.disciplina)}</li>`).join("")+
 `<li>Checklist da véspera e do dia da prova</li></ol>`+frontMatterPadraoOuro(a,t);
@@ -1140,6 +1140,8 @@ const iaTeoriaCap=rotuloIADetalhado(c.iaTeoria||c.ia,c.modeloTeoria||c.modelo,c.
 const iaQuestoesCap=rotuloIADetalhado(c.iaQuestoes||c.ia,c.modeloQuestoes||c.modelo,c.cache,c.iaOriginal);
 if(iaTeoriaCap)h+=`<p style="font-size:11px;color:#555;margin:4px 0 10px">Matéria ${esc(iaTeoriaCap.charAt(0).toLowerCase()+iaTeoriaCap.slice(1))}${iaQuestoesCap&&iaQuestoesCap!==iaTeoriaCap?" · Questões "+esc(iaQuestoesCap.charAt(0).toLowerCase()+iaQuestoesCap.slice(1)):""}</p>`;
 if(meta.motivoPrioridade)h+=`<p><small><b>${esc(seloCap)}:</b> ${esc(meta.motivoPrioridade)}${meta.pesoEdital?" Peso no edital: "+esc(meta.pesoEdital)+".":""}</small></p>`;
+if((cap.objetivos||[]).length)h+=`<h3 style="color:${t.primaria}">Objetivos de aprendizagem</h3><ul>`+cap.objetivos.map(o=>`<li>${esc(o)}</li>`).join("")+"</ul>";
+if(cap.qualidade)h+=`<p style="font-size:11px;color:#555"><b>Qualidade do capítulo:</b> ${esc(cap.qualidade.status||"")} · média ${esc(cap.qualidade.media??"")}/100 · cobertura do edital ${esc(cap.qualidade.indicadores?.coberturaEdital??"")}%${cap.revisao?.iaAuditora?" · auditoria independente: "+esc(cap.revisao.iaAuditora):""}${cap.verificacaoGabarito?" · gabarito: "+esc(cap.verificacaoGabarito.status||""):""}</p>`;
 (cap.teoria||[]).forEach(p=>h+=`<p>${esc(p)}</p>`);
 (cap.topicos||[]).forEach((tp,j)=>h+=`<h3 style="color:${t.primaria}">${idx+1}.${j+1} ${esc(tp[0])}</h3>${iaTeoriaCap?`<p style="font-size:10.5px;color:#666;margin:2px 0 6px">Tópico ${esc(iaTeoriaCap.charAt(0).toLowerCase()+iaTeoriaCap.slice(1))}</p>`:""}<p>${esc(tp[1])}</p>`);
 h+=box("⚠ Atenção",esc(cap.atencao),"#fff8e1","#d97706");
@@ -1157,6 +1159,8 @@ h+=box("Se cair assim, pense assim",esc(cap.pensar),t.claro,t.primaria);
 if((cap.revisaoRapida||[]).length)h+=`<h3 style="color:${t.primaria}">Resumo de revisão rápida</h3><ul>`+
 cap.revisaoRapida.map(r=>`<li><b>${esc(r[0])}:</b> ${esc(r[1])}</li>`).join("")+"</ul>";
 if(cap.uma)h+=`<p><b>Resumo em uma linha:</b> ${esc(cap.uma)}</p>`;
+if((cap.referencias||[]).length)h+=`<h3 style="color:${t.primaria}">Referências e fontes</h3><ul>`+cap.referencias.map(r=>`<li>${esc(r.referencia||r)} <small>(${esc(r.status||"validar")})</small></li>`).join("")+"</ul><p><small>Fontes oficiais prioritárias; item marcado validar deve ser conferido na fonte oficial vigente.</small></p>";
+if((cap.matrizCobertura||[]).length)h+=`<h3 style="color:${t.primaria}">Matriz de cobertura do capítulo</h3><table style="width:100%;border-collapse:collapse"><tr><th style="border:1px solid #ccc;padding:6px;text-align:left">ID</th><th style="border:1px solid #ccc;padding:6px;text-align:left">Tópico do edital</th><th style="border:1px solid #ccc;padding:6px;text-align:left">Produção</th><th style="border:1px solid #ccc;padding:6px;text-align:left">Revisão</th></tr>`+cap.matrizCobertura.map(m=>`<tr><td style="border:1px solid #ccc;padding:6px">${esc(m.id)}</td><td style="border:1px solid #ccc;padding:6px">${esc(m.topico)}</td><td style="border:1px solid #ccc;padding:6px">${esc(m.statusProducao)}</td><td style="border:1px solid #ccc;padding:6px">${esc(m.statusRevisao)}</td></tr>`).join("")+"</table>";
 if((cap.questoes||[]).length){h+=`<h3 style="color:${t.primaria}">Questões Comentadas — treino do capítulo</h3>`;
 (cap.questoes||[]).forEach((q,j)=>{h+=`<p><b>Q${idx+1}.${j+1}.</b> ${iaQuestoesCap?`<small style="color:#666">(${esc(iaQuestoesCap)})</small><br>`:""}${esc(q[0])}<br>`+q[1].map((alt,k)=>"ABCDE"[k]+") "+esc(alt)).join("<br>")+"</p>";});
 h+="<h4>Gabarito comentado do capítulo "+(idx+1)+"</h4>"+(cap.questoes||[]).map((q,j)=>`<p>Q${idx+1}.${j+1}: <b>${"ABCDE"[q[2]]}</b> — ${esc(q[3])}</p>`).join("");}
@@ -1169,7 +1173,7 @@ function mostrar(){mostrarCategoria("apostilas",null,true);$("leitura").classLis
 $("tituloApostila").textContent=apostilaAtual.cargo+" — "+apostilaAtual.concurso;
 $("conteudoApostila").innerHTML=htmlApostila(apostilaAtual);$("leitura").scrollIntoView({behavior:"smooth"});}
 function imprimirHtml(titulo,corpo){const w=window.open("","_blank");
-w.document.write("<html><head><title>"+esc(titulo)+"</title><style>@page{size:A4;margin:0}body{font-family:Arial,Helvetica,sans-serif;color:#111;line-height:1.55;font-size:12.5pt;margin:0;padding:16mm}h2{page-break-after:avoid}table{page-break-inside:avoid}</style></head><body>"+
+w.document.write("<html><head><title>"+esc(titulo)+"</title><style>@page{size:A4;margin:16mm 14mm 18mm;@top-center{content:\"EditalMaster IA — Apostila de Alta Performance\";font-size:9pt;color:#666}@bottom-center{content:\"Página \" counter(page) \" de \" counter(pages);font-size:9pt;color:#666}}body{font-family:Arial,Helvetica,sans-serif;color:#111;line-height:1.55;font-size:12.5pt;margin:0}h2{page-break-after:avoid}h3{page-break-after:avoid}table{page-break-inside:avoid;width:100%}img{max-width:100%}</style></head><body>"+
 corpo+"</body></html>");w.document.close();w.focus();setTimeout(()=>w.print(),500);}
 function baixarPdf(){imprimirHtml("Apostila - "+(apostilaAtual.cargo||"EditalMaster IA"),htmlApostila(apostilaAtual));}
 
